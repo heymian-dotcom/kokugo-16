@@ -104,7 +104,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{border:1px solid 
 .kan{font:500 21px/2 "Noto Serif TC","Songti TC",var(--jp);letter-spacing:.08em}
 
 /* 詞語卡 */
-dialog:not([open]){display:none}dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;max-height:none}
+summary::-webkit-details-marker{display:none}dialog:not([open]){display:none}dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;max-height:none}
 #sheet{z-index:40;position:fixed;inset:auto 0 0 0;margin:0 auto;width:min(100%,680px);max-height:74vh;overflow:auto;border-radius:16px 16px 0 0;border:1px solid var(--line);box-shadow:0 -8px 40px #0005;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 #sheet::backdrop{background:#0000}
 @media(min-width:1100px){#sheet.left{inset:76px auto auto 18px!important}#sheet{inset:76px 18px auto auto;margin:0;max-height:calc(100vh - 100px);width:390px;border-radius:14px;border:1px solid var(--line);box-shadow:0 12px 40px #0003}}
