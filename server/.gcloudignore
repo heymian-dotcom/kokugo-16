@@ -1,0 +1,11 @@
+# 上載到 Cloud Build 的只有後端程式
+.git
+.gitignore
+.gcloudignore
+.dev/
+node_modules/
+test/
+*.md
+setup.py
+dev.mjs
+__pycache__/

@@ -1,0 +1,68 @@
+import { CloudError } from './cloud.js';
+import { mediaURL, speak } from './oai.js';
+// AI 語音的播放器：全站共用一個 <audio>。
+// iOS 只准「在使用者手勢內播放過」的那個元素之後自動接着播，所以不可以每句新建一個。
+const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAA' + 'AAAA'.repeat(533); // 0.1 秒靜音
+let el = null, run = null;
+const subs = new Set();
+/** f({state:'loading'|'playing'|'paused'|'idle', line, id}) */
+export const onPlayer = f => { subs.add(f); return () => subs.delete(f); };
+const tell = (state, line) => { try { if (navigator.mediaSession) navigator.mediaSession.playbackState = state === 'idle' ? 'none' : state === 'paused' ? 'paused' : 'playing'; } catch { /* 舊瀏覽器 */ } subs.forEach(f => f({ state, line: line ?? run?.line ?? null, id: run?.id ?? null })); };
+const audio = () => { if (!el) { el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', ''); el.addEventListener('pause', () => { if (run?.on && !el.ended) tell('paused'); }); el.addEventListener('playing', () => { if (run?.on) tell('playing'); }); } return el; };
+/** 在按鈕的處理函數內（未 await 之前）呼叫一次，之後就可以由程式播放 */
+export function unlock() { const a = audio(); if (run?.on) return; a.src = SILENT; a.play()?.catch(() => {}); }
+const cut = s => { if (s.length <= 260) return [s]; const L = []; let b = ''; for (const x of s.match(/[^。！？、\n]+[。！？、\n」』）]*|[。！？、\n」』）]+/g) || [s]) { if (b && (b + x).length > 260) { L.push(b); b = ''; } b += x; while (b.length > 500) { L.push(b.slice(0, 500)); b = b.slice(500); } } if (b) L.push(b); return L; };
+export const playing = () => run?.id ?? null;
+export function stop() { const r = run; if (!r) return; run = null; el?.pause(); r.halt(new CloudError('stopped')); media(null); tell('idle', null); }
+export function pause() { el?.pause(); }
+export function resume() { if (run) el?.play()?.catch(() => {}); }
+export function setRate(v) { if (run) run.rate = v; if (el) { el.defaultPlaybackRate = el.playbackRate = v; } }
+/** 跳到第 n 句 */
+export function seek(line) { if (run) { run.jump = Math.max(0, line); run.next?.(); } }
+
+function media(o) {
+  const m = navigator.mediaSession; if (!m) return;
+  try { m.metadata = o && self.MediaMetadata ? new MediaMetadata({ title: o.title || '朗讀', artist: o.artist || '國語十六年・AI 語音', album: '國語十六年', artwork: [{ src: new URL('img/icon-512.png', document.baseURI).href, sizes: '512x512', type: 'image/png' }] }) : null; } catch { /* 不影響播放 */ }
+  const set = { play: resume, pause, stop, nexttrack: () => run && seek(run.line + 1), previoustrack: () => run && seek(run.line - 1) };
+  for (const [k, f] of Object.entries(set)) try { m.setActionHandler(k, o ? f : null); } catch { /* 個別動作不支援 */ }
+}
+/**
+ * 播放一串句子。items：{text, voice, style, …speak 的選項} 或 {media: 已合成的媒體 id}；長句會自動分段。
+ * from：由第幾句開始；ahead：預先合成幾句；gap：句與句之間的毫秒；onLine({line})。
+ * 讀完 resolve；stop() 或播放別的內容時以 {code:'stopped'} reject。要在使用者手勢內呼叫。
+ */
+const SKIP = ['upstream_error', 'upstream_refused', 'bad_request', 'bad_media', 'not_found']; // 個別一句合成不到就跳過，不為一句停下整課；連續三句才當作壞了
+export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 2, title, artist, onLine } = {}) {
+  stop(); unlock(); let halt; const stopped = new Promise((_, no) => { halt = no; }); stopped.catch(() => {});
+  const parts = items.flatMap((it, line) => it.media ? [{ ...it, line }] : cut(it.text).filter(t => /[\p{L}\p{N}]/u.test(t)).map(text => ({ ...it, text, line }))), src = [];
+  const me = run = { id, line: from, rate, halt, on: false, jump: -1, next: null }; media({ title, artist });
+  const get = i => { if (!parts[i]) return null; const { line, media: ready, text, ...opt } = parts[i]; if (!src[i]) { src[i] = ready ? mediaURL(ready) : speak(text, opt); /* 停止時不取消預載中的一兩句：錢已經付了，重播時用得着 */ src[i].catch(() => { src[i] = null; }); } return src[i]; };
+  const start = line => { const i = parts.findIndex(p => p.line >= line); return i < 0 ? parts.length : i; };
+  const one = url => new Promise((ok, no) => {
+    const a = audio(), end = f => { a.onended = a.onerror = null; me.on = false; me.next = null; f(); };
+    a.onended = () => end(ok); a.onerror = () => end(() => no(new CloudError('bad_media'))); me.next = () => end(ok);
+    a.src = url; a.defaultPlaybackRate = a.playbackRate = me.rate; a.preservesPitch = a.webkitPreservesPitch = true; me.on = true;
+    a.play()?.catch(e => { if (me === run && me.on && e?.name === 'NotAllowedError') end(() => no(new CloudError('gesture'))); }); // 換 src 造成的 AbortError 不理
+  });
+  const loop = async () => {
+    let shown = -1, miss = 0;
+    for (let i = start(from); i < parts.length;) {
+      tell('loading', parts[i].line); let url; try { url = await get(i); miss = 0; } catch (e) { if (run !== me) return; if (parts.length < 2 || ++miss > 2 || !SKIP.includes(e?.code)) throw e; i++; continue; } for (let k = 1; k <= ahead; k++) get(i + k);
+      if (run !== me) return; if (me.jump >= 0) { i = start(me.jump); me.jump = -1; continue; } me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); }
+      await one(url); if (run !== me) return;
+      if (me.jump >= 0) { i = start(me.jump); me.jump = -1; el.pause(); continue; }
+      const same = parts[i + 1]?.line === parts[i].line; i++; if (gap && !same && i < parts.length && !document.hidden) await new Promise(f => setTimeout(f, gap / me.rate)); // 鎖屏時一停聲就會被系統暫停，所以不留空隙
+    }
+  };
+  return Promise.race([loop(), stopped]).finally(() => { if (run === me) { run = null; media(null); tell('idle', null); } });
+}
+/** voice.js 用的樣子（和 window.claude.use('tts') 相同） */
+export function asVoice() {
+  const lines = new Set();
+  return {
+    all: true, // 可以一次交整課，播放器自己逐句預載
+    languages: async () => ['ja'], onState: () => () => {}, onLine: f => { lines.add(f); return () => lines.delete(f); },
+    speak: (L, { title } = {}) => play(L.map(({ text }) => ({ text })), { id: 'voice', rate: L[0]?.rate || 1, gap: L[0]?.gapBeforeMs ?? 180, title, onLine: v => lines.forEach(f => f(v)) }),
+    stop: async () => stop(), rate: setRate,
+  };
+}

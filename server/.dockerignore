@@ -1,0 +1,6 @@
+# 只放後端執行時需要的檔案
+*
+!package.json
+!package-lock.json
+!main.mjs
+!lib

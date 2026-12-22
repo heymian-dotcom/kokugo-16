@@ -3,11 +3,11 @@
 export const live = { drafts: {}, quiz: {}, paste: '' };
 export const go = r => { const h = '#' + r; if (location.hash === h) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = h; };
 
-const cache = {};
+const cache = new Map(); // 不用普通物件：萬一 Object.prototype 被寫壞，也不會把那裏的東西當作已下載的檔案
 /** 讀取本 app 的一個 JSON 檔，預設在 data/ */
 export function load(file, dir = 'data/') {
-  return cache[dir + file] ||= fetch(dir + file).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); })
-    .catch(e => { delete cache[dir + file]; throw e; });
+  const at = dir + file; let p = cache.get(at); if (p) return p;
+  p = fetch(at).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); }).catch(e => { cache.delete(at); throw e; }); cache.set(at, p); return p;
 }
 /** index.json 載入後放在這裏，全站共用 */
 export const book = { years: [], units: [], texts: [], exams: [] };

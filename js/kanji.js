@@ -56,14 +56,14 @@ export const oneKanji = {
   },
   mount() { const p = $('#pad'); if (p) mountPad(p); },
 };
-const svg = (cls, L) => `<svg viewBox="0 0 109 109" class="${cls}" aria-hidden="true">${L.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const svg = (cls, L) => html`<svg viewBox="0 0 109 109" class="${cls}" aria-hidden="true">${L.map(d => html`<path d="${d}"/>`)}</svg>`;
 function mountPad(el) {
-  put(el, raw(svg('g', st) + `<svg viewBox="0 0 109 109" class="me">${st.slice(0, done).map(d => `<path d="${d}"/>`).join('')}</svg><svg viewBox="0 0 109 109" class="ink" style="touch-action:none"></svg>`));
+  put(el, html`${svg('g', st)}<svg viewBox="0 0 109 109" class="me">${st.slice(0, done).map(d => html`<path d="${d}"/>`)}</svg><svg viewBox="0 0 109 109" class="ink" style="touch-action:none"></svg>`);
   const ink = $('.ink', el); let pts = null, path = null;
   const at = e => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 109, (e.clientY - r.top) / r.height * 109]; };
   ink.addEventListener('pointerdown', e => { if (done >= st.length) return; ink.setPointerCapture(e.pointerId); pts = [at(e)]; path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ink.append(path); e.preventDefault(); });
   ink.addEventListener('pointermove', e => { if (!pts) return; pts.push(at(e)); path.setAttribute('d', 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L')); });
-  const end = () => { if (!pts) return; const ok = pts.length > 1 && match(pts, st[done]); pts = null; ink.innerHTML = ''; if (ok) { done++; miss = 0; $('.me', el).insertAdjacentHTML('beforeend', `<path d="${st[done - 1]}"/>`); } else miss++; const m = $('#sho-msg'); if (m) m.textContent = done >= st.length ? '寫完了，筆順正確。' : ok ? `第 ${done} 畫對了，下一筆是第 ${done + 1} 畫。` : miss > 1 ? '這一筆的位置或方向不對，可以按「提示下一筆」。' : '再試一次這一筆。'; };
+  const end = () => { if (!pts) return; const ok = pts.length > 1 && match(pts, st[done]); pts = null; ink.innerHTML = ''; if (ok) { done++; miss = 0; $('.me', el).insertAdjacentHTML('beforeend', html`<path d="${st[done - 1]}"/>`); } else miss++; const m = $('#sho-msg'); if (m) m.textContent = done >= st.length ? '寫完了，筆順正確。' : ok ? `第 ${done} 畫對了，下一筆是第 ${done + 1} 畫。` : miss > 1 ? '這一筆的位置或方向不對，可以按「提示下一筆」。' : '再試一次這一筆。'; };
   ink.addEventListener('pointerup', end); ink.addEventListener('pointercancel', end);
 }
 /** 手寫的一筆與標準筆畫比較：起點、終點和全程平均距離（109 格的座標） */
@@ -74,9 +74,9 @@ function match(pts, d) {
   const D = me.map((q, i) => Math.hypot(q[0] - ref[i][0], q[1] - ref[i][1])); return D[0] < 24 && D[N - 1] < 26 && D.reduce((a, b) => a + b) / N < 17;
 }
 export const kanjiActs = {
-  play: () => { const el = $('#pad'); if (!el) return; let w = 0; put(el, raw(svg('g', st) + `<svg viewBox="0 0 109 109">${st.map(d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const l = p.getTotalLength(), t = 0.25 + l / 160, s = `<path class="stroke" style="--l:${l.toFixed(0)};--d:${t.toFixed(2)}s;--w:${w.toFixed(2)}s" d="${d}"/>`; w += t + 0.12; return s; }).join('')}</svg>`)); const me = ++play; setTimeout(() => { if (me === play && $('#pad') === el) mountPad(el); }, w * 1000 + 900); },
+  play: () => { const el = $('#pad'); if (!el) return; let w = 0; put(el, html`${svg('g', st)}<svg viewBox="0 0 109 109">${st.map(d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const l = p.getTotalLength(), t = 0.25 + l / 160, s = html`<path class="stroke" style="--l:${l.toFixed(0)};--d:${t.toFixed(2)}s;--w:${w.toFixed(2)}s" d="${d}"/>`; w += t + 0.12; return s; })}</svg>`); const me = ++play; setTimeout(() => { if (me === play && $('#pad') === el) mountPad(el); }, w * 1000 + 900); },
   clear: () => { done = 0; miss = 0; play++; mountPad($('#pad')); $('#sho-msg').textContent = `共 ${st.length} 畫，由第一筆開始。`; },
-  hint: () => { const el = $('#pad'); if (done < st.length) $('.g', el)?.insertAdjacentHTML('beforeend', `<path class="hint" d="${st[done]}"/>`); },
+  hint: () => { const el = $('#pad'); if (done < st.length) $('.g', el)?.insertAdjacentHTML('beforeend', html`<path class="hint" d="${st[done]}"/>`); },
   know: () => { const id = kid(cur.k), done = stage(id) === 'done', a = state(id) || [0, 0, 0, 0, 0, 0, 0, 0]; setCard(id, done ? [a[5] ? 2 : 0, ...a.slice(1)] : [8, ...a.slice(1)]); oneKanji.draw(); },
   'know-all': () => { for (const k of list) { const id = kid(k.k); if (stage(id) !== 'done') { const a = state(id) || [0, 0, 0, 0, 0, 0, 0, 0]; setCard(id, [8, ...a.slice(1)]); } } toast(`${list.length} 個字已標為記牢`); kanjiView.draw(); },
   'say-x': a => say(a, { id: 'word' }).catch(() => {}),

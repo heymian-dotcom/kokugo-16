@@ -1,5 +1,5 @@
-import { $, html, raw, put, toast, uid } from './dom.js';
-import { store, saveItem, tally, setPrefs } from './store.js';
+import { $, html, raw, put, toast, ago } from './dom.js';
+import { store, saveItem, saveText, flushNow, tally } from './store.js';
 import { book, load, unitFull, unitsOf, live, go } from './live.js';
 import { board } from './board.js';
 import { body, toolbar, mountText, rb, furiClass, fs, kyo } from './reader.js';
@@ -30,14 +30,25 @@ export const unitView = {
     <div class="row sp" style="margin-top:36px;border-top:1px solid var(--line);padding-top:16px">${L[i - 1] ? html`<a class="btn" href="#u-${L[i - 1].id}" lang="ja">← ${L[i - 1].title}</a>` : html`<span></span>`}${L[i + 1] ? html`<a class="btn" href="#u-${L[i + 1].id}" lang="ja">${L[i + 1].title} →</a>` : html`<a class="btn" href="#year-${m.y}">回到${y.name}</a>`}</div></div></div>`;
   },
   mount() { if (tab === 'text' && m.mode === 'full') mountText(); },
+  leave() { keepAll(); },
 };
+// 寫下的字（發問的答案、作文）：停手 1.5 秒就自動儲存；離開這一頁、收起或重新整理時馬上存
+const seen = {}, jobs = new Map(); let nap;
+/** 欄內的文字：未存的草稿優先。同時記下畫面上是哪一版，見 saveText */
+const draft = k => { if (live.drafts[k] === undefined) seen[k] = store.notes[k]?.u; return live.drafts[k] ?? store.notes[k]?.text ?? ''; };
+function keep(k) { const f = jobs.get(k); jobs.delete(k); f?.(); }
+function keepAll() { clearTimeout(nap); for (const k of [...jobs.keys()]) keep(k); }
+function soon(k, text, more) { live.drafts[k] = text; jobs.set(k, () => { if (text.trim() || store.notes[k]) seen[k] = saveText(k, text, more, seen[k]); if (live.drafts[k] === text) delete live.drafts[k]; }); clearTimeout(nap); nap = setTimeout(keepAll, 1500); }
+const bye = () => { if (jobs.size) { keepAll(); flushNow(); } }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => { if (document.hidden) bye(); });
+/** 兩部裝置同時改過同一篇時，另外的一份 */
+const older = n => n?.old?.length ? html`<details style="margin-top:12px"><summary>其他裝置或較早的版本（${n.old.length}）</summary>${[...n.old].reverse().map(x => html`<p class="note" style="margin:10px 0 2px">${x.at ? ago(x.at) : ''}</p><p lang="ja" style="white-space:pre-wrap;margin:0">${x.text}</p>`)}</details>` : '';
 const g = () => book.year[m.y].g;
 const PANE = {
   text: () => m.mode === 'full' ? full() : m.mode === 'koten' ? koten() : m.mode === 'lesson' ? lesson() : m.mode === 'guide' ? guide() : write(),
   class: () => html`<div class="cols"><section><h2>今日のめあて</h2><p lang="ja" class="${kyo(g())}" style="font-size:20px;font-weight:600">${u.meate.ja}</p><p class="dim">${u.meate.zh}</p><h3 style="margin-top:18px">學完這一課要做到</h3><ol style="padding-inline-start:22px;margin:6px 0">${u.points.map(p => html`<li>${p}</li>`)}</ol></section>
     <section><h2>這幾堂課怎樣上</h2>${u.flow.map(f => html`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b lang="ja">${f.t}</b>　<span lang="ja">${f.ja}</span><div class="note">${f.zh}</div></div>`)}</section></div>
     <h2 style="margin-top:28px">黑板上寫了甚麼</h2>${board(u.board)}
-    ${u.qs?.length ? html`<h2 style="margin-top:32px">老師的発問</h2><p class="note">先自己想一想，用日文說出來或寫下來，再看模範答案。</p>${u.qs.map((q, i) => { const k = `${m.id}-q${i}`, v = store.notes[k]?.text || live.drafts[k] || ''; return html`<div class="q"><div class="qq ${kyo(g())}" lang="ja">${q.q} <span class="tag" lang="zh-Hant-HK">${q.lv === '発展' ? '進階' : '基本'}</span></div><p class="dim">${q.z}</p><label class="sr" for="d-${k}">我的答案</label><textarea id="d-${k}" lang="ja" rows="2" data-input="draft" data-arg="${k}" placeholder="わたしの考え">${v}</textarea><div class="row" style="margin-top:8px"><button data-act="open-a" data-arg="${i}" aria-expanded="${seenZh.has('a' + i)}">${seenZh.has('a' + i) ? '收起答案' : '看模範答案'}</button><button class="ai" data-act="ask-q" data-arg="${i}">請老師看我的答案</button></div>${seenZh.has('a' + i) ? html`<div class="ans"><p lang="ja" class="${kyo(g())}">${q.a}</p><p>${q.e}</p></div>` : ''}<div id="qa${i}"></div></div>`; })}` : ''}
+    ${u.qs?.length ? html`<h2 style="margin-top:32px">老師的発問</h2><p class="note">先自己想一想，用日文說出來或寫下來，再看模範答案。</p>${u.qs.map((q, i) => { const k = `${m.id}-q${i}`, v = draft(k); return html`<div class="q"><div class="qq ${kyo(g())}" lang="ja">${q.q} <span class="tag" lang="zh-Hant-HK">${q.lv === '発展' ? '進階' : '基本'}</span></div><p class="dim">${q.z}</p><label class="sr" for="d-${k}">我的答案</label><textarea id="d-${k}" lang="ja" rows="2" data-input="draft" data-arg="${k}" placeholder="わたしの考え">${v}</textarea>${older(store.notes[k])}<div class="row" style="margin-top:8px"><button data-act="open-a" data-arg="${i}" aria-expanded="${seenZh.has('a' + i)}">${seenZh.has('a' + i) ? '收起答案' : '看模範答案'}</button><button class="ai" data-act="ask-q" data-arg="${i}">請老師看我的答案</button></div>${seenZh.has('a' + i) ? html`<div class="ans"><p lang="ja" class="${kyo(g())}">${q.a}</p><p>${q.e}</p></div>` : ''}<div id="qa${i}"></div></div>`; })}` : ''}
     <h2 style="margin-top:32px">課外知識</h2><div class="cols">${u.notes.map(n => html`<section class="fact"><h3>${n.t}</h3><p>${n.b}</p></section>`)}</div>
     <section class="ai" style="margin-top:32px"><h2>${m.y[0] === 'u' ? '研究室：問教授' : '下課後問老師'}</h2><div class="chat" id="chat">${turns.map(t => html`<div class="${t.me ? 'me' : 'cl'}">${t.t}</div>`)}</div><label class="sr" for="ask">問題</label><textarea id="ask" rows="2" data-input="draft" data-arg="ask-${m.id}" placeholder="用中文或日文問都可以">${live.drafts['ask-' + m.id] || ''}</textarea><button data-act="ask" style="margin-top:8px">發問</button></section>`,
   words: () => html`<div class="row sp"><p class="dim" style="margin:0">本課語句 ${u.words.length} 個。</p><div class="row"><button class="${prog(m.id).w ? '' : 'pri'}" data-act="add-words">${prog(m.id).w ? '✓ 已加入溫習' : '整課加入溫習'}</button></div></div>
@@ -75,11 +86,11 @@ function guide() {
   <button class="pri" data-act="tab" data-arg="class" style="margin-top:16px">上課</button>`;
 }
 function write() {
-  const w = u.write, k = 'w-' + m.id, n = store.notes[k], v = live.drafts[k] ?? n?.text ?? '', f = n?.fb;
+  const w = u.write, k = 'w-' + m.id, n = store.notes[k], v = draft(k), f = n?.fb;
   return html`<div class="cols"><section><h2>課題</h2><p lang="ja" class="${kyo(g())}" style="font-size:19px;font-weight:600">${w.task}</p><p class="dim">${w.taskZh}</p><p class="note">${w.form}　${w.min}〜${w.max} 字</p><h3 style="margin-top:16px">寫之前</h3><ol style="padding-inline-start:22px;margin:6px 0">${w.plan.map(p => html`<li>${p}</li>`)}</ol></section>
   <section><h2>可以用的句型</h2><dl class="dl" style="grid-template-columns:minmax(0,1fr)">${w.phrases.map(([j, z]) => html`<div><span lang="ja" style="font-weight:600">${j}</span><br><span class="dim">${z}</span></div>`)}</dl></section></div>
-  <h2 style="margin-top:26px">原稿用紙</h2><label class="sr" for="w-${m.id}">作文</label><textarea id="w-${m.id}" class="genko" lang="ja" data-input="essay" data-arg="${k}" spellcheck="false">${v}</textarea><p class="note"><span id="cnt">${[...v.replace(/\n/g, '')].length}</span> 字</p>
-  <div class="row"><button data-act="save-essay">儲存</button><button class="pri ai" data-act="red-pen">請老師批改</button></div><p id="pen" class="note"></p>${f ? pen(v, f) : ''}
+  <h2 style="margin-top:26px">原稿用紙</h2><label class="sr" for="w-${m.id}">作文</label><textarea id="w-${m.id}" class="genko" lang="ja" data-input="essay" data-arg="${k}" spellcheck="false">${v}</textarea><p class="note"><span id="cnt">${[...v.replace(/\n/g, '')].length}</span> 字<span class="dim">　寫完會自動儲存</span></p>
+  <div class="row"><button data-act="save-essay">儲存</button><button class="pri ai" data-act="red-pen">請老師批改</button></div><p id="pen" class="note"></p>${f ? pen(v, f) : ''}${older(n)}
   <details style="margin-top:22px"><summary>看範文</summary><div class="psg txt h ${kyo(g())}" style="--fs:18px" lang="ja">${w.model.split('\n').map(p => html`<p>${p}</p>`)}</div><p>${w.modelZh}</p></details>
   <details><summary>評分準則</summary><table class="stack"><tbody>${w.rubric.map(([a, b]) => html`<tr><td lang="ja"><b>${a}</b></td><td>${b}</td></tr>`)}</tbody></table></details>`;
 }
@@ -104,12 +115,12 @@ export const unitActs = {
     const el = $('#ask'), t = el.value.trim(); if (!t || busy) return; const me = m.id; turns.push({ me: true, t }); el.value = ''; delete live.drafts['ask-' + me]; const c = $('#chat'); put(c, turns.map(x => html`<div class="${x.me ? 'me' : 'cl'}">${x.t}</div>`).join('') + '<div class="cl think">想一想</div>'); const last = c.lastElementChild; busy = true; b.disabled = true;
     try { const r = await talk({ y: m.y, unit: { ...m, meate: u.meate }, role: ROLE[m.id], turns, onText: ({ text }) => { last.classList.remove('think'); last.textContent = text; } }); turns.push({ me: false, t: r }); last.classList.remove('think'); last.textContent = r; live.drafts['talk-' + me] = turns; } catch (e) { last.classList.remove('think'); last.textContent = aiError(e); turns.pop(); el.value = t; } busy = null; b.disabled = false;
   },
-  'save-essay': () => { const k = 'w-' + m.id; saveItem('notes', k, { ...store.notes[k], text: $('#' + k).value, title: m.title, y: m.y, at: Date.now() }); delete live.drafts[k]; toast('已儲存'); },
+  'save-essay': () => { const k = 'w-' + m.id; soon(k, $('#' + k).value, { title: m.title, y: m.y }); keep(k); toast('已儲存'); },
   'red-pen': async (_, b) => {
     const k = 'w-' + m.id, text = $('#' + k).value; if (text.trim().length < 20) { toast('再多寫幾句'); return; } unitActs['save-essay'](); b.disabled = true; $('#pen').textContent = '老師正在用紅筆批改，約需半分鐘…'; const id = m.id;
-    try { const f = await redPen({ y: m.y, task: `${u.write.task}（${u.write.form}，${u.write.min}〜${u.write.max}字）`, rubric: u.write.rubric, text }); saveItem('notes', k, { ...store.notes[k], fb: f }); tally({ t: { 作文: [1, text.length] } }); if (m.id === id) redraw(); } catch (e) { if ($('#pen')) $('#pen').textContent = aiError(e); b.disabled = false; }
+    try { const f = await redPen({ y: m.y, task: `${u.write.task}（${u.write.form}，${u.write.min}〜${u.write.max}字）`, rubric: u.write.rubric, text }), was = store.notes[k]?.u; saveItem('notes', k, { ...store.notes[k], fb: f }); if (seen[k] === was) seen[k] = store.notes[k].u; tally({ t: { 作文: [1, text.length] } }); if (m.id === id) redraw(); } catch (e) { if ($('#pen')) $('#pen').textContent = aiError(e); b.disabled = false; }
   },
 };
 const ROLE = { 'u4-koto': '你是卒業論文口頭試問的主查。請用日文逐條提問（研究目的、先行研究、方法、本文根據、限界、今後の課題），每次只問一條，學生答完先用一句日文評價，再用一句中文指出不足，然後問下一條。學生若未說明論文題目，先請他說。' };
-export const unitInput = { draft: (v, a) => { live.drafts[a] = v; if (/-q\d+$/.test(a)) { clearTimeout(unitInput.t); unitInput.t = setTimeout(() => saveItem('notes', a, { text: v, at: Date.now() }), 1500); } }, essay: (v, a) => { live.drafts[a] = v; const c = $('#cnt'); if (c) c.textContent = [...v.replace(/\n/g, '')].length; } };
+export const unitInput = { draft: (v, a) => { /-q\d+$/.test(a) ? soon(a, v) : live.drafts[a] = v; }, essay: (v, a) => { soon(a, v, { title: m.title, y: m.y }); const c = $('#cnt'); if (c) c.textContent = [...v.replace(/\n/g, '')].length; } };
 export const unitChange = { part: v => unitActs.part(v) };

@@ -12,7 +12,7 @@ export const four = k => html`<span class="four">${k.jy?.length ? html`<span><b>
 export const kanjiRow = k => html`<div class="kj"><a class="c" lang="ja" href="#k-${k.k.codePointAt(0).toString(16)}">${k.k}</a><div><span class="four"><span lang="ja"><b>音</b>${k.on.join('・') || '—'}</span><span lang="ja"><b>訓</b>${k.kun.join('・') || '—'}</span></span></div><div>${four(k)}</div></div>`;
 const known = id => store.own[id];
 function draw() {
-  const c = cur, id = ownId(c.w, c.r), m = c.main;
+  const c = cur, id = ownId(c.w, c.r), tip = $('#sheet #toast'), out = c.asked && $('#ai-out');
   put($('#sheet'), html`<div class="row sp"><div class="wd" lang="ja">${ruby(c.w, c.r)}</div><button class="quiet" data-act="close-sheet" aria-label="關閉">✕</button></div>
   <div class="row note">${c.p >= 0 ? pitch(c.r, c.p) : c.r && c.r !== c.w ? html`<span lang="ja">${c.r}</span>` : ''}${c.pos ? html`<span class="tag" lang="ja">${c.pos}</span>` : ''}${c.why ? html`<span class="tag">${c.why}</span>` : ''}${c.surf && c.surf !== c.w ? html`<span>課文寫作「<span lang="ja">${c.surf}</span>」</span>` : ''}</div>
   <div class="gl">${c.zh ? html`<b>中</b><span class="z">${c.zh}</span>` : ''}${c.en ? html`<b>EN</b><span lang="en">${c.en}</span>` : ''}${c.ko ? html`<b>韓</b><span lang="ko">${c.ko}</span>` : ''}${c.n ? html`<b>註</b><span>${c.n}</span>` : ''}${c.m ? html`<b>日</b><span lang="ja">${c.m}</span>` : ''}</div>
@@ -20,7 +20,8 @@ function draw() {
   <div class="row"><button class="vo" data-act="say-word">讀出來</button><button data-act="keep-word">${known(id) ? '✓ 已在生詞簿' : '加入生詞簿'}</button><button class="ai" data-act="ask-line">這句怎樣解？</button></div>
   <div id="ai-out"></div>
   ${c.kan?.length ? html`<div style="margin-top:14px">${c.kan.map(kanjiRow)}</div>` : ''}
-  ${c.more?.length ? html`<details ${c.busy ? '' : ''}><summary>字典其他義項、其他切法</summary>${c.more.map(x => html`<div class="yaku"><b lang="ja">${ruby(x.form, x.r)}</b> ${x.why ? html`<span class="tag">${x.why}</span>` : ''}${x.zh ? html`<div>${x.zh}</div>` : ''}<ol lang="en" style="margin:4px 0;padding-inline-start:20px">${x.s.slice(0, 6).map(s => html`<li>${s[0] ? html`<span class="tag" lang="ja">${s[0]}</span> ` : ''}${s[1]}</li>`)}</ol></div>`)}</details>` : ''}`);
+  ${c.more?.length ? html`<details ${c.busy ? '' : ''}><summary>字典其他義項、其他切法</summary>${c.more.map(x => html`<div class="yaku"><b lang="ja">${ruby(x.form, x.r)}</b> ${x.why ? html`<span class="tag">${x.why}</span>` : ''}${x.zh ? html`<div>${x.zh}</div>` : ''}<ol lang="en" style="margin:4px 0;padding-inline-start:20px">${x.s.slice(0, 6).map(s => html`<li>${s[0] ? html`<span class="tag" lang="ja">${s[0]}</span> ` : ''}${s[1]}</li>`)}</ol></div>`)}</details>` : ''}`); if (tip) $('#sheet').append(tip); // 提示放在卡內，重畫時不要一起抹掉
+  if (out) $('#ai-out').replaceWith(out); // 字典遲過老師的回答才載入好，重畫也不可以抹掉回答
 }
 /** 打開詞語卡。o：{w 辭書形, r 讀音, surf 課文寫法, zh,en,ko,n,p,pos, ctx 所在句子, tail 由該字起的原文, title, y} */
 export async function openWord(o) {
@@ -45,7 +46,7 @@ export const sheetActs = {
     if (!c.zh && aiReady()) { b.disabled = true; try { const v = await defineWord(c); if (store.own[id]) saveItem('own', id, { ...store.own[id], zh: v.zh, ko: store.own[id].ko || v.ko, n: v.n, r: store.own[id].r || v.r }); if (cur === c) { Object.assign(c, { zh: v.zh, ko: c.ko || v.ko, n: v.n }); draw(); } } catch { /* 沒有中文解釋也照樣保存 */ } }
   },
   'ask-line': async () => {
-    const c = cur, out = $('#ai-out'); ac = new AbortController(); put(out, html`<div class="ans"><p class="think">老師在看這一句</p></div>`);
+    const c = cur, out = $('#ai-out'); c.asked = true; ac = new AbortController(); put(out, html`<div class="ans"><p class="think">老師在看這一句</p></div>`);
     try { const t = await explain({ y: c.y || store.prefs.year, title: c.title || '課文', ctx: c.ctx || c.w, q: `「${c.surf || c.w}」在這句話裏怎樣解？`, signal: ac.signal, onText: ({ text }) => { if (cur === c) out.firstElementChild.textContent = text; } }); if (cur === c) { out.firstElementChild.style.whiteSpace = 'pre-wrap'; out.firstElementChild.textContent = t; } }
     catch (e) { if (cur === c) put(out, html`<p class="note">${aiError(e)}</p>`); }
   },

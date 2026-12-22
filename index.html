@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>國語十六年</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' https://kokugo-ai-280226917634.asia-northeast1.run.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="claude:search" content="日本人的國語課程自學 app：由小學一年級到高校三年級，再到大學文學部日本文學、日本語學專攻，共十六個學年。讀教科書收錄的文學原文，點字查讀音和中英韓解釋，看黑板板書、答老師的發問、考單元測驗和入學試，最後拿通知表。外觀是日本課室的綠色黑板與直排課文。">
 <meta name="description" content="由小學一年級到高校三年級，再到大學文學部：用日本人的次序自學國語。課文原文、點字查讀音、板書、測驗、入學試。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -26,18 +27,14 @@
     <a href="#report" data-nav="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h14v17H5zM8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span>成績</span></a>
   </nav>
   <span id="sync" class="sync" role="status"></span>
+  <a class="gear cl" href="#ai" data-nav="ai">職員室</a>
   <a class="gear" href="#prefs" data-nav="prefs">設定</a>
 </claude-header>
 <main id="main" tabindex="-1"><div class="band"><h1>國語十六年</h1><p id="boot" class="think">正在打開教科書</p></div></main>
 <dialog id="sheet" aria-label="詞語解釋"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 <div id="live" class="sr" aria-live="polite"></div>
+<script src="js/boot.js"></script>
 <script type="module" src="js/app.js"></script>
-<script>
-addEventListener('error', function (e) {
-  var b = document.getElementById('boot'); if (!b || !(e.filename || (e.target && e.target.tagName === 'SCRIPT'))) return;
-  b.className = ''; b.textContent = '打不開，請重新整理一次。如果仍然不行，把這一頁截圖回報：' + (e.message || '有檔案載入不到') + '（' + (e.filename || '').split('/').pop() + (e.lineno ? ':' + e.lineno : '') + '；' + (navigator.userAgent.match(/(iPhone OS|CPU OS|Android|Version)[ \/][\d_.]+/g) || []).join(' ') + '）';
-}, true);
-</script>
 </body>
 </html>

@@ -20,7 +20,7 @@ button:hover,.btn:hover{border-color:var(--green)}
 .quiet{border-color:transparent;background:none;padding-inline:10px;color:var(--green)}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}main:focus{outline:none}
-input[type=text],input[type=search],input:not([type]),textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=text],input[type=search],input[type=password],input[type=number],input:not([type]),textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
 textarea{min-height:96px;resize:vertical;line-height:1.7}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .think{color:var(--dim)}.think::after{content:"…"}.dim{color:var(--dim)}.note{color:var(--dim);font-size:14px}.red{color:var(--red)}
@@ -144,6 +144,19 @@ summary::-webkit-details-marker{display:none}dialog:not([open]){display:none}dia
 .chat{display:grid;gap:10px}.chat div{padding:10px 14px;border-radius:12px;max-width:88%;white-space:pre-wrap}.chat .me{background:var(--soft);justify-self:end}.chat .cl{border:1px solid var(--line)}
 .review{max-width:620px;margin:auto;text-align:center}.review .front{padding:34px 0 18px}.review .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.review .btns button{flex-direction:column;gap:0;padding:8px 4px}.review .btns small{color:var(--dim)}
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;gap:8px}details>summary::before{content:"＋";color:var(--red)}details[open]>summary::before{content:"－"}
-body:not(.has-ai) .ai{display:none}body:not(.has-voice) .vo{display:none}body:not(.has-mic) .mic{display:none}.ng{background:var(--x2);text-decoration:underline wavy var(--red) 1.5px}
+body:not(.has-cloud) .cl:not(.chat>*){display:none}body:not(.has-ai) .ai{display:none}body:not(.has-voice) .vo{display:none}body:not(.has-mic) .mic{display:none}.ng{background:var(--x2);text-decoration:underline wavy var(--red) 1.5px}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.stroke{stroke-dasharray:var(--l);animation:dr var(--d) linear var(--w) both}@keyframes dr{from{stroke-dashoffset:var(--l)}to{stroke-dashoffset:0}}}
+
+/* 登入與安全 */
+.auth{max-width:620px}.auth h2{margin:34px 0 8px;font-size:20px}.auth form{margin:18px 0}.auth form>label{display:block;margin:14px 0 4px;font-weight:600}.auth form.row>label{margin:0}.auth details{margin-top:6px}
+.pw{display:flex;gap:4px;align-items:center}.pw input{flex:1}.pw button{flex:none}.wide{width:100%;margin-top:18px;min-height:50px}
+.need{list-style:none;margin:10px 0 4px;padding:0;color:var(--dim);font-size:14px}.need .ok{color:var(--green);font-weight:600}.tips{padding-inline-start:20px;margin:0 0 10px;font-size:15px}.tips li{margin-bottom:8px}
+.rows{list-style:none;margin:0 0 12px;padding:0}.rows li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);min-height:56px}.rows .note{display:block}
+.usage{margin:0 0 6px}.usage b{font-size:26px}.usage .dim{margin-left:10px;font-size:14px}.meter{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--green)}.meter .hot{background:var(--red)}.num{text-align:end;font-variant-numeric:tabular-nums}
+.owner{margin-top:30px}.owner a{display:inline-flex;align-items:center;min-height:44px;color:var(--dim)}
+.rec{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.rec i{width:12px;height:12px;border-radius:50%;background:var(--red)}.rec meter{flex:1;max-width:220px;height:14px}
+@media(prefers-reduced-motion:no-preference){.rec i{animation:rec 1.2s ease-in-out infinite alternate}@keyframes rec{to{opacity:.25}}}
+.auth form p[role=status]{margin:10px 0 0;min-height:1.65em}
+.auth form .row{margin-top:12px}
+.auth input.sr{width:1px;height:1px;min-height:0;padding:0;border:0}

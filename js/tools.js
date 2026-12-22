@@ -8,6 +8,8 @@ import { hasKanji, toHira } from './jp.js';
 import { tokenize } from './tok.js';
 import { voiceInfo, say, hush } from './voice.js';
 import { kanjiRow } from './sheet.js';
+import { aiName } from './ai.js';
+import { accountRow } from './login.js';
 // 字音對照、貼文讀解、課程計劃、設定
 // —— 用廣東話推日文讀音 ——
 let S = null, KT = [], quiz = null, sw = '國立大學';
@@ -54,7 +56,7 @@ export const project = {
     <div class="band"><div class="in"><h2>要花多少時間</h2><div class="row"><span>每天上課</span>${[20, 40, 60, 90].map(n => html`<button aria-pressed="${per === n}" class="${per === n ? 'pri' : ''}" data-act="pace" data-arg="${n}">${n} 分鐘</button>`)}</div>
       <table class="stack" style="margin-top:14px;max-width:820px"><thead><tr><th>階段</th><th>課數</th><th>上課時數</th><th>照這個速度</th></tr></thead><tbody>${F.map(([n, s]) => { const L = by(s), h = H(L); return html`<tr><td><b>${n}</b></td><td>${L.length} 課</td><td>約 ${Math.round(h)} 小時</td><td>約 ${Math.max(1, Math.round(h * 60 / per / 7))} 星期</td></tr>`; })}<tr><td><b>全部</b></td><td>${book.units.length} 課</td><td>約 ${Math.round(tot)} 小時</td><td>約 ${(tot * 60 / per / 30.4).toFixed(0)} 個月</td></tr></tbody></table><p class="note">以每分鐘讀 300 字計算本文時間，每課另加 35 分鐘上課和測驗。讀有版權的原書、溫習漢字的時間未計。</p>
       <h2 style="margin-top:34px">四個階段各自要拿到甚麼</h2><div class="cols">${[['小學', '讀出聲。重點是和語、擬聲擬態詞、助詞的語感、筆順，以及日本人都記得的故事。N1 讀者每課半小時可以讀完，但請真的朗讀。'], ['中學', '學校文法和古典入門。日本人說的「五段活用」「連體形」由這裏開始，和 JLPT 的講法不同。讀得懂公司文件裏的文語用法也靠這一段。'], ['高校', '論證和古文漢文。讀評論、寫小論文，做共通考試的題目。漢文是你最大的優勢，也最容易讀錯，因為訓讀不等於中文意思。'], ['大學', '日本文學、日本語學專攻。先學分析工具，再精讀芥川、太宰、谷崎、安吾，然後進入村上春樹、東野圭吾和當代作家的ゼミ，最後寫一篇畢業論文。']].map(([a, b]) => html`<section class="fact"><h3>${a}</h3><p>${b}</p></section>`)}</div>
-      <h2 style="margin-top:34px">建議的每日流程</h2><ol style="max-width:46em;padding-inline-start:22px"><li>先溫習到期的漢字和生詞。</li><li>讀本文，出聲讀一次，不識的字點開查。</li><li>看板書，用日文回答老師的発問，再對答案。</li><li>做單元測驗。60 分算完成，記述題對照給分點自評<span class="ai">，或者請 Claude 當老師批改</span>。</li><li>做宿題，在音讀卡蓋印。</li></ol>
+      <h2 style="margin-top:34px">建議的每日流程</h2><ol style="max-width:46em;padding-inline-start:22px"><li>先溫習到期的漢字和生詞。</li><li>讀本文，出聲讀一次，不識的字點開查。</li><li>看板書，用日文回答老師的発問，再對答案。</li><li>做單元測驗。60 分算完成，記述題對照給分點自評<span class="ai">，或者請 ${aiName() === 'Claude' ? 'Claude 當老師' : 'AI 老師'}批改</span>。</li><li>做宿題，在音讀卡蓋印。</li></ol>
       <h2 style="margin-top:34px">課文從哪裏來</h2><div style="max-width:48em"><p>小一至中三的進度，對照光村圖書現行教科書的官方目錄；高校對照東京書籍、三省堂、大修館、筑摩、第一學習社等出版社的公開目錄；大學部分參考早稻田、東大等校公開的課程和科目資料。</p><p>一共 ${book.units.length} 課：${c('full')} 課有整篇原文，${c('koten')} 課是詩歌、古文、漢文原文連現代語譯和中譯，${c('lesson')} 課是文法、漢字、語言學講義，${c('write')} 課是寫作，${c('guide')} 課是「作品案內」。</p><p><b>「作品案內」沒有原文。</b>《スイミー》《お手紙》《モチモチの木》、村上春樹、東野圭吾等作品仍受著作權保護（日本是作者死後七十年）。這些課只有我們自己寫的介紹、課堂討論和測驗，要讀原文請買書，再用<a href="#paste">貼文讀解</a>。</p><p>有三處和學校用的不同：魯迅〈故鄉〉教科書用竹內好譯本，這裏用著作權已過的井上紅梅譯本；〈いなばの白うさぎ〉〈浦島太郎〉〈わらしべ長者〉用較早期作家的再話。每一課都有註明。</p><p>授業流程、発問、模範答案、測驗和考試題是為這個 app 新寫的，形式仿照日本學校，不是真實試題。</p></div>
       <h2 style="margin-top:34px">資料與授權</h2><ul style="max-width:48em;padding-inline-start:20px"><li>文學原文：<a href="https://www.aozora.gr.jp/" target="_blank" rel="noopener">青空文庫</a>，每篇末尾列出底本和校對者；古典參考維基文庫。</li><li>日英詞典：JMdict、KANJIDIC2，© Electronic Dictionary Research and Development Group，CC BY-SA 4.0。</li><li>筆順：KanjiVG，© Ulrich Apel，CC BY-SA 3.0。聲調：Kanjium，CC BY-SA 4.0。</li><li>常用漢字音訓：《常用漢字表》（平成 22 年內閣告示），經維基百科整理。</li><li>韓國漢字音：libhangul（BSD）。粵拼：to-jyutping（BSD）。分詞：IPADIC。</li><li>中文、韓文釋義和全部課程文字由 Claude 撰寫，可能有錯。發現不對勁，以教科書和字典為準。</li></ul></div></div>`;
   },
@@ -72,9 +74,9 @@ export const prefs = {
     ${row(['newKanji', '每天新漢字'], sel('newKanji', [0, 3, 5, 10, 20, 40].map(n => [n, n + ' 個']), p.newKanji))}
     ${row(['newWords', '每天新生詞'], sel('newWords', [0, 5, 8, 15, 30].map(n => [n, n + ' 個']), p.newWords))}
     ${row(['zh', '中文字體'], sel('zh', [['hk', '繁體'], ['cn', '简体']], p.zh))}
-    ${row(['voice', '朗讀聲音'], sel('voice', [['auto', '自動'], ...(V.system.length ? [['system', '裝置的日文語音']] : []), ...(V.claude ? [['claude', 'Claude 的聲音']] : [])], p.voice), V.system.length || V.claude ? '' : '這裏暫時沒有可用的日文語音。')}
+    ${row(['voice', '朗讀聲音'], sel('voice', [['auto', '自動'], ...(V.system.length ? [['system', '裝置的日文語音']] : []), ...(V.claude ? [['claude', V.by + ' 的聲音（AI 語音）']] : [])], p.voice), V.claude && V.by !== 'Claude' ? '自動：課文用 AI 語音，單詞用裝置的聲音。AI 語音不是真人，讀音以課文注音和字典為準。' : V.system.length || V.claude ? '' : '這裏暫時沒有可用的日文語音。')}
     ${row(['rate', '朗讀速度'], sel('rate', [[0.7, '慢（小學音讀）'], [0.9, '稍慢'], [1, '正常'], [1.2, '快']], p.rate))}
-    <div class="q"><b>學習記錄</b><p class="note">${store.sync === 'ok' ? '已存到你的私人空間，換裝置也會接上。' : store.sync === 'busy' ? '正在儲存。' : store.why || '暫時存在這部裝置。'}</p><div class="row">${window.claude ? '' : html`<button data-act="backup-file">下載備份檔</button>`}<button data-act="backup">複製備份</button><button data-act="restore">由備份還原</button><button data-act="wipe">清空溫習進度</button></div><div id="bk"></div></div></div></div>`;
+    <div class="q"><b>學習記錄</b><p class="note">${store.sync === 'ok' ? '已存到你的私人空間，換裝置也會接上。' : store.sync === 'busy' ? '正在儲存。' : store.why || '暫時存在這部裝置。'}</p><div class="row">${window.claude ? '' : html`<button data-act="backup-file">下載備份檔</button>`}<button data-act="backup">複製備份</button><button data-act="restore">由備份還原</button><button data-act="wipe">清空溫習進度</button></div><div id="bk"></div></div>${accountRow()}</div></div>`;
   },
 };
 export const toolActs = {
