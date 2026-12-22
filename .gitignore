@@ -1,0 +1,9 @@
+tools/.cache/
+tools/.src
+tools/__pycache__/
+tools/author.js
+tools/verify.js
+tools/research.py
+raw/yomi/
+raw/gloss/in-*
+.DS_Store
