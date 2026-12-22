@@ -74,7 +74,7 @@ export const prefs = {
     ${row(['zh', '中文字體'], sel('zh', [['hk', '繁體'], ['cn', '简体']], p.zh))}
     ${row(['voice', '朗讀聲音'], sel('voice', [['auto', '自動'], ...(V.system.length ? [['system', '裝置的日文語音']] : []), ...(V.claude ? [['claude', 'Claude 的聲音']] : [])], p.voice), V.system.length || V.claude ? '' : '這裏暫時沒有可用的日文語音。')}
     ${row(['rate', '朗讀速度'], sel('rate', [[0.7, '慢（小學音讀）'], [0.9, '稍慢'], [1, '正常'], [1.2, '快']], p.rate))}
-    <div class="q"><b>學習記錄</b><p class="note">${store.sync === 'ok' ? '已存到你的私人空間，換裝置也會接上。' : store.sync === 'busy' ? '正在儲存。' : store.why || '暫時存在這部裝置。'}</p><div class="row"><button data-act="backup-file">下載備份檔</button><button data-act="backup">複製備份</button><button data-act="restore">由備份還原</button><button data-act="wipe">清空溫習進度</button></div><div id="bk"></div></div></div></div>`;
+    <div class="q"><b>學習記錄</b><p class="note">${store.sync === 'ok' ? '已存到你的私人空間，換裝置也會接上。' : store.sync === 'busy' ? '正在儲存。' : store.why || '暫時存在這部裝置。'}</p><div class="row">${window.claude ? '' : html`<button data-act="backup-file">下載備份檔</button>`}<button data-act="backup">複製備份</button><button data-act="restore">由備份還原</button><button data-act="wipe">清空溫習進度</button></div><div id="bk"></div></div></div></div>`;
   },
 };
 export const toolActs = {
