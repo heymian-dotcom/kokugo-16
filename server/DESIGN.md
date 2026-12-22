@@ -20,7 +20,7 @@
 - 密碼：至少 12 個字元，擋掉常見密碼；`scrypt`（N=65536, r=8, p=1, 64 位元組，隨機鹽）再以伺服器秘密做 HMAC。比較用 `timingSafeEqual`。
 - 有效 passkey 之下連續錯 5 次密碼：鎖 15 分鐘，之後每次加倍，上限 24 小時。
 - 首次設定：部署程式產生一次性設定碼（32 位元組），後端只有它的 SHA-256 和到期時間（環境變數 `SETUP_HASH`、`SETUP_UNTIL`，預設 1 小時）。用過即作廢（資料庫記下雜湊）。已有擁有者時，只有部署程式以 `--reset` 重新發碼才能再設定；重新設定會移除舊 passkey、舊密碼、所有登入，保留學習記錄。
-- session：32 位元組隨機 token，資料庫只存 SHA-256。閒置 14 日或滿 60 日失效。前端放在 `localStorage['kokugo16.cloud']`，用 `Authorization: Bearer` 送出，不用 cookie。
+- session：token 是 16 位元組隨機值加 16 位元組伺服器 HMAC（43 個字元），先驗 HMAC 才讀資料庫，亂造的即時拒絕；資料庫只存 SHA-256。閒置 14 日或滿 60 日失效。前端放在 `localStorage['kokugo16.cloud']`，用 `Authorization: Bearer` 送出，不用 cookie。
 - 重要操作（加／刪 passkey、改密碼、調高每月上限、登出所有裝置）要在 5 分鐘內 reauth。剛登入、剛設定也不算，所以單憑偷來的 token 不能接管帳戶。
 - 不可刪除最後一個 passkey。刪除 passkey 時，用它登入的其他裝置一併登出。
 - 登入事件的 `kind`：`setup`、`reset`、`login`、`reauth`、`bad_password`、`locked`、`logout`、`logout_all`、`session_removed`、`passkey_added`、`passkey_removed`、`password_changed`、`limit_raised`。
@@ -57,13 +57,13 @@
 | `POST /v1/password` | `{password}` |
 | `GET /v1/models` | 上游 `/v1/models` 的 id 陣列，伺服器快取 1 小時 |
 | `POST /v1/respond` | 轉發 Responses API。body 就是上游格式，伺服器只留白名單欄位，強制 `store:false`、`stream:true`。另可帶 `task`（記帳用標籤 `[a-z0-9-]{1,24}`，不送上游）。回應是**原樣轉發的 SSE**。上游在開始串流前出錯就回 JSON 錯誤；開始後出錯就轉發上游的錯誤事件；上游中途斷線就補一個 `{"type":"error","code":"stream_cut"}`。超過 15 秒沒有輸出時，在事件之間插入 `: ping` 註解行。客戶端斷線要取消上游 |
-| `POST /v1/speak` | `{text≤600字,voice?,style?,engine?:"realtime"\|"audio",model?,fresh?}` → `{id,ms,said}`。以內容雜湊快取，已有就直接回；`said` 是模型回報的逐字稿。逐字稿與原文不符會自動重試和換引擎，仍不符就回 `upstream_error`（`upstream:"transcript_mismatch"`） |
+| `POST /v1/speak` | `{text≤600字,voice?,style?,engine?:"realtime"\|"audio",model?,fresh?}` → `{id,ms,said}`。以內容雜湊快取，已有就直接回；`said` 是模型回報的逐字稿。逐字稿與原文不符會自動重試和換引擎，仍不符就回 `upstream_error`（`upstream:"transcript_mismatch"`），並記住 14 日，期間直接回同樣的錯誤，不再付錢試；`fresh` 略過快取和這份記錄 |
 | `POST /v1/transcribe` | 二進位音訊（`Content-Type` 為音訊類型，≤24MB），查詢參數 `prompt`、`keywords`（逗號分隔）、`lang`（預設 `ja`）→ `{text}` |
-| `POST /v1/image` | `{prompt,size?,quality?,model?,refs?:[media id]}` → `{id}` |
+| `POST /v1/image` | `{prompt,size?,quality?,model?,refs?:[media id],tag?}` → `{id}`。中途斷線會繼續畫完，十分鐘內用同樣要求再要就交回同一張；帶 `tag`（≤80 字，不送上游）的，交出去之後也留十分鐘，換一個 `tag` 才會重畫 |
 | `POST /v1/live` | `{sdp,session}`，session 為上游格式（白名單）→ `{id,sdp,ends}`（`ends` 是毫秒時間）。只收 `gpt-live-…` 模型，委派只准 `responses`／`client`。同時只准一節，否則 `conflict`，附進行中那節的 `id`，可以先 `/end` 再開；上限 60 分鐘 |
 | `POST /v1/live/{id}/beat` | 每 45 秒一次 → `{left}` 秒，0 表示已結束；超時或超出預算就由伺服器結束該節。可帶 `{video}`：已開鏡頭的累計秒數（鏡頭另外收費，後端看不到） |
 | `POST /v1/live/{id}/end` | 結束並記帳 → `{ok,seconds,usd}`。可帶 `{seconds,video}`：瀏覽器收到的 `session.closed` 秒數，後端自己問不到時採用。超過 3 分鐘沒有 beat 的一節當作已結束 |
-| `GET /v1/media/{id}` | 取回快取的聲音或圖像（二進位，正確 `Content-Type`，`Cache-Control: private, max-age=31536000, immutable`，`Vary: Origin, Authorization`：登出後不可以由瀏覽器快取取回） |
+| `GET /v1/media/{id}` | 取回快取的聲音或圖像（二進位，正確 `Content-Type`，`Cache-Control: private, max-age=31536000, immutable`，`Vary: Origin, Authorization`：登出後不可以由瀏覽器快取取回；圖像是 `private, no-store`，不留在磁碟） |
 | `PUT /v1/media` | 上傳相片（≤12MB，jpeg／png／webp，核對檔頭）→ `{id}` |
 | `DELETE /v1/media/{id}` | |
 | `GET /v1/data?after=N` | `{rev,docs:{路徑:{rev,data}},gone:[路徑]}`；省略 `after` 給全部 |
@@ -91,21 +91,34 @@
 
 - `js/cloud-config.js`：`export const CLOUD`（後端網址）。
 - `js/cloud.js`：登入狀態與接口。
-  - `cloud.ready()`（後端有沒有開通，快取）、`cloud.in`（已登入）、`onCloud(f)`、`login(password)`、`setup(code,password,name)`、`reauth(password)`、`logout(all)`、`addPasskey(name)`、`api(path,{method,body,raw,signal})`。401 `login_required` 自動登出並通知。
-  - `cloudUse(name)`：和 `window.claude.use` 同樣的介面，讓現有 `store.js`、`ai.js`、`voice.js`、`recite.js` 不用知道後面是誰：`db`（collection／doc／onSnapshot／get／set／update／delete，路徑前綴 `data/users/owner/` 送出前去掉；id 內的 `/`、`%`、空白會轉成 `%xx`）、`user`（`id()` → `'owner'`）、`sample`、`tts`、`dictation`。
+  - `cloud.ready()`（後端有沒有開通，快取）、`cloud.in`（已登入）、`onCloud(f)`、`login(password)`、`setup(code,password,name)`、`reauth(password)`、`logout(all)`、`addPasskey(name)`、`api(path,{method,body,raw,signal,wait})`（`wait` 毫秒內未完成就是 `timeout`，和自己取消的 `cancelled` 分開；`raw:'blob'` 讀完整份才傳回）。401 `login_required` 自動登出並通知。
+  - `cloudUse(name)`：和 `window.claude.use` 同樣的介面，讓現有 `store.js`、`voice.js` 不用知道後面是誰：`db`（collection／doc／onSnapshot／get／set／update／delete，路徑前綴 `data/users/owner/` 送出前去掉；id 內的 `/`、`%`、空白會轉成 `%xx`）、`user`（`id()` → `'owner'`）、`tts`。
   - 同步的衝突：`db` 的寫入都帶 `base`。別的裝置寫過而這裏未見過時，`cloud.js` 先取回那一版交給 `store.js` 合併，再重寫（錯誤碼 `conflict`，`store.js` 內部處理）。作文、筆記以後寫的為正本，另一份留在該項的 `old:[{text,at}]`；進度、成績取高的；溫習卡以後評的為準；刪除之後別人改過的不刪。
-  - `getDoc(path)`（沒有就是 null）、`setDoc(path,data)`、`mergeDoc(path,data)`、`dropDoc(path)`、`listDocs(prefix)` → `[{path,data}]`：AI 功能自己的資料，放在 `ai/…`。寫入即時反映在 `getDoc`；斷線時傳回 `false`，會自動補交，不用自己重試。這些文件不帶 `base`，整份以最後送達的為準；會由兩部裝置同時改的內容，要一項一份文件，或者用 `mergeDoc` 只寫自己改的部分。
-  - 錯誤一律是 `{code}`；除了後端的 code，另有 `offline`、`cancelled`（自己取消，不用顯示）、`passkey_*`。
+  - `getDoc(path)`（沒有就是 null）、`setDoc(path,data)`、`mergeDoc(path,data)`、`dropDoc(path)`、`listDocs(prefix)` → `[{path,data}]`：AI 功能自己的資料，放在 `ai/…`。寫入即時反映在 `getDoc`；斷線時傳回 `false`，會自動補交，不用自己重試。這些文件不帶 `base`，整份以最後送達的為準；會由兩部裝置同時改的內容，要一項一份文件，或者用 `mergeDoc` 只寫自己改的部分。`mergeDoc` 遇到文件未存在會建立；兩部裝置都以為是自己建立時會合併，不會互相蓋掉。未送達的存在 `localStorage['kokugo16.cloudq.<分頁編號>']`，每個分頁一份；分頁開着就握着同名的鎖（Web Locks），關掉後由其他分頁接手。
+  - `freshDoc(path)`：先向後端取最新的再讀；要知道別的裝置做到哪裏時用。`beforeOut`：登出之前要收尾的事（語音課報告結束）。
+  - 錯誤一律是 `{code}`；除了後端的 code，另有 `offline`、`timeout`、`cancelled`（自己取消，不用顯示）、`passkey_*`。
 - `js/oai.js`：AI 核心。
   - `MODELS`：`best`（gpt-6.3-astra）、`main`（gpt-6.2-sol）、`fast`（gpt-6.1-terra）、`tiny`、`ear`（聽聲，沒有後備），各附後備次序；`model` 寫角色名；登入後對照 `/v1/models` 選用。
   - `respond({task,model,effort,system,context,input,schema,tools,choice,verbosity,onText,onStep,onTool,signal,max})` → `{text,json,cites,usage,model,history,cut}`。`context` 是今次才有的背景（日期、病歷摘要），放在 `system` 之後；`onText({text,delta})`；`onStep({kind:'search'|'tool',name})`；`history` 可直接接上下一輪的 `input`。`schema` 和工具的 `parameters` 只要寫 `properties`，`required`／`additionalProperties` 會自動補上。`system` 放在 `input` 第一個 `developer` 訊息，夠長（約 1,200 字）就在尾端加快取斷點；`schema` 用 strict JSON schema；`onTool(name,args)` 回傳字串或物件，自動完成工具往返（最多 8 輪）。
   - `speak(text,opt)` → 可播放的 blob URL、`voiceOf(text,opt)` → `{id,ms,said}`、`transcribe(blob,opt)`（檢查讀音時不可給課文作 `prompt`）、`image(opt)` → media id、`putMedia(blob)` → media id、`dropMedia(id)`、`mediaURL(id)` → blob URL（有快取）、`dataURL(blob)`（給 `input_image`／`input_audio`）。CSP 不准 `fetch(blob:)`，要原始內容就留着 Blob。
-  - `Recorder`：錄音（iOS `audio/mp4`），有音量、時間、最長秒數；`toWav(blob)`；`pickPhoto({camera})` → `{blob,w,h}` 或 null：選相或影相，轉正、縮到長邊 2048、JPEG，去除 EXIF；`shrink(blob,{crop,turn})`：裁剪和旋轉。
-  - `aiMessage(e)`：錯誤碼 → 中文說明。
-- `js/player.js`：全站共用一個 `<audio>`。`play(items,{id,from,rate,gap,ahead,title,onLine})`、`stop`、`pause`、`resume`、`seek(句)`、`setRate`、`onPlayer(f)`。要在使用者手勢內呼叫；不可自己 `new Audio()`，否則 iOS 不會自動接着播下一句。
-- `js/login.js`：`#login`、`#setup-<碼>`、`#security` 三頁。「登出」保留本機記錄；「登出並清走本機記錄」（`store.js` 的 `forget()`）給共用的電腦用，其他分頁的一份也會清走。登出後或未登入時有人在這部裝置寫過東西，登入頁會列出項數，由本人決定合併還是清走。
+  - `during(f)`：工作期間不讓螢幕關（Screen Wake Lock，iOS 16.4 起）；`respond`、`image`、`transcribe`、`download` 已經包好。連線斷了而期間離開過畫面，錯誤附 `away`。
+  - `tryAgain(text,opt)`：讀不準而記下了的一句，下次要的時候重新合成。
+  - `Recorder`：錄音（iOS `audio/mp4`），有音量、時間、最長秒數；離開畫面、錄滿、咪被收回都會自己停（`onEnd(原因)`），錄到的仍在，叫 `stop()` 取得；`toWav(blob)`；`pickPhoto({camera})` → `{blob,w,h}` 或 null：選相或影相，轉正、縮到長邊 2048、JPEG，去除 EXIF；`shrink(blob,{crop,turn})`：裁剪和旋轉。
+  - `aiMessage(e)`：錯誤碼 → 中文說明。要去別處處理的，連結登記在 `js/ai-ui.js` 的 `cures`，`errBox()` 會畫出來；`#aitest-<錯誤碼>` 直接打開那一種的處理方法。
+- `js/player.js`：全站共用一個 `<audio>`。`play(items,{id,from,rate,gap,ahead,title,onLine,onMiss})`（項目可以是 `{text…}`、`{media}`、`{url}`：自己的錄音或離線聲音、`{wait: 毫秒}`：靜音）、`stop`、`pause`、`resume`、`seek(句)`、`setRate`、`onPlayer(f)`。要在使用者手勢內呼叫；不可自己 `new Audio()`，否則 iOS 不會自動接着播下一句。
+- `js/login.js`：`#login`、`#setup-<碼>`、`#security` 三頁，用到才下載，`acts`／`input`／`submit` 載入時併入 `app.js` 的事件表。「登出」保留本機記錄；「登出並清走本機記錄」（`store.js` 的 `forget()`）給共用的電腦用，其他分頁的一份也會清走。登出後或未登入時有人在這部裝置寫過東西，登入頁會列出項數，由本人決定合併還是清走。
 - `js/store.js`：備份檔和雲端的內容都是不可信的鍵名，所以記錄用沒有原型的物件，日期和裝置代號核對過格式才收。自己的資料結構要用外來字串做鍵時，也用 `Map` 或 `Object.create(null)`。寫字的欄用 `saveText(id,text,more,seen)`，打字期間別處傳來的新版不會被蓋掉。
-- 其他功能頁各自一個檔案，經 `js/ai-room.js`（`#ai`，名為「職員室」）進入，亦可由課文、測驗、作文、詞語卡直接進入。`js/app.js` 的 `MODS` 列出名稱和檔案，去到那一頁才下載。每個檔案 `export default {enter(arg),render,mount,leave,acts,input,change,submit}`；事件名寫 `名稱.動作`（`data-act="photo.shoot"` → `acts.shoot(arg,元素,事件)`），重畫叫自己的 `draw()`（由 app.js 加上）；設定改變時（包括其他裝置同步過來）app.js 也會隨時重畫目前一頁，所以輸入到一半的文字要存在狀態裏，`render` 時放回去；`leave()` 要關掉咪、鏡頭和計時器，登出時也會叫。
+- `js/ai.js`：批改、解釋、對話、釋義的入口，按登入狀態轉給 Claude（claude.ai 內）或 OpenAI。OpenAI 的一半在 `js/teacher.js`（解釋、`talk()`、釋義）和 `js/marking.js`（批改），登入後用到才下載。`WHO(學年)`、`DATA`、`quote()` 是全站唯一的人設和界線寫法。
+- 畫面的共同寫法，新功能一律用這幾個檔案，不要另寫一套：
+  - `js/ai-ui.js`（首頁也載入，很小）：`waiting()` 等待和取消、`errBox()` 出錯、`aiNote()`「由 AI 產生」的標示、`doing(step)` 老師正在查甚麼、`watch(位置, 文字)` 在頁面一角做一件短的事。
+  - `js/ai-kit.js`：`job()` 較長的工作、`oops()` 錯誤說明、`twice(按鈕)` 刪除要按兩下、`delBtn()`、`talkIn()` 用說話輸入（按鈕都用同一個事件名，交給 `press(arg, got)`；轉不到文字時錄音仍在）、`recLine()` 錄音中的一行、`STUDENT`、`fence()`。
+  - `js/ask-box.js`：全站同一個「問老師」對話框（課後、精讀、影相、自己的書）。
+  - `js/checked.js`：有固定格式的請求加程式核對，不對就更正一次；寫 schema 的短寫。
+  - `js/karte-core.js`：`saveWork()` 存產物（存不到會自己提示），`noteKarte()` 寫病歷，`readUpto()`／`AHEAD` 讀到哪裏和不可以說穿的一句。
+  - `js/jp.js`：注音記號 `SEG`、數句的規則 `CHUNK`／`ENDS`（標色、朗讀、引文連結都靠它，`tools/works.py` 有同一套）。
+  - `js/yomi.js`：沒有注音的日文要朗讀時用 `sayPlain(text,{hint})`；`js/offline.js`：IndexedDB 的離線聲音和錄音。
+- `css/app.css` 是全站和訪客的樣式；`css/ai.css` 是登入頁和 AI 功能的樣式，登入後或打開這些頁時才下載。訪客見得到的頁，入口用 `cloud.in ? … : ''` 決定畫不畫，不要只靠 CSS 收起；登入、登出、過期時 `app.js` 會重畫目前一頁。
+- 功能頁各自一個檔案，經 `js/ai-room.js`（`#ai`，名為「職員室」）進入，亦可由課文、測驗、作文、詞語卡直接進入。`js/app.js` 的 `MODS` 列出名稱和檔案，去到那一頁才下載。每個檔案 `export default {enter(arg),render,mount,leave,acts,input,change,submit}`；事件名寫 `名稱.動作`（`data-act="photo.shoot"` → `acts.shoot(arg,元素,事件)`），重畫叫自己的 `draw()`（由 app.js 加上）；設定改變時（包括其他裝置同步過來）app.js 也會隨時重畫目前一頁，所以輸入到一半的文字要存在狀態裏，`render` 時放回去；`leave()` 要關掉咪、鏡頭和計時器，登出時也會叫。
 
 `body.has-cloud`：已登入。CSS `.cl` 只在已登入時顯示（`.chat` 內的 `.cl` 是老師的對話框，不受影響）；`.ai`／`.vo`／`.mic` 在該項能力可用時顯示。未登入的訪客只在「設定」底部看到一行「擁有者登入」。
 
@@ -114,5 +127,8 @@
 - `server/test/mock-openai.mjs`：假的 OpenAI（responses 串流並按 schema 產生合理假資料、transcriptions、realtime WebSocket 音訊、chat completions 音訊、images、live sessions、models；可用特定字串或控制端點觸發各種錯誤，用法寫在檔案開頭）。
 - `server/dev.mjs`：以 `STORE=file:` 和假 OpenAI 在 8787 啟動後端，印出設定連結；同時在 `http://localhost:8124/kokugo-16/` 提供網頁（在 CSP 的 connect-src 加上本地後端）。`--fresh` 清空、`--reset` 重新發碼；`PORT`、`WEB_PORT`、`MOCK_PORT`、`DEV_DIR`、`SETUP_CODE` 可用環境變數改。
 - 後端測試：在 `server/` 執行 `npm ci`、`npm test`；`npm run test:firestore` 用真的 Firestore SDK 加假伺服器再跑一次。
-- 端對端：`npm run e2e`（`server/test/e2e.mjs`）用 Playwright 的 Chromium 加虛擬 passkey，由設定走到重設，不到一分鐘。要先裝好 Playwright；`E2E_API`、`E2E_WEB`、`E2E_MOCK` 改埠號，`SHOTS=<目錄>` 存截圖。改動登入、同步或任何 AI 功能後都要跑一次。
+- 瀏覽器測試要先裝好 Playwright，共用工具在 `test/lab.mjs`（起後端、虛擬 passkey、`brain()` 攔截 `/v1/respond` 自己寫老師的回應）。`SHOTS=<目錄>` 存截圖。
+  - `npm run e2e`（`test/e2e.mjs`）：五組同時跑，約一分鐘。`owner` 登入、同步、安全；`teach` 問老師、批改、其餘接口；`read` 課文頁、詞語卡、自己的書；`write` 測驗、考卷、作文；`talk` 上課、補習、ゼミ、面談、電台。後三組由使用者會按的入口一直走到存檔和刪除。`node test/e2e.mjs read` 只跑一組。改動登入、同步或任何 AI 功能後都要跑一次。
+  - `npm run test:pages`：各頁的細節（格式不對、斷線、鎖屏、額度用完……）。`away.mjs`（鎖屏、切走、逾時、兩個分頁同時批改、睡着了仍在播）、`ai-class.mjs`（補習班、ゼミ、面談、職員室、自我測試、離線補交）、`live-class.mjs`（語音課，`fake-rtc.mjs` 是假的 WebRTC）、`voice.mjs`（聽老師讀、朗讀老師、電台）、`photo.mjs`（影相、繪日記）。
+  - 以上全部只用假 OpenAI，證明不到老師教得好不好。部署後要用網頁的「自我測試」和真人試用。
 - 虛擬金鑰各自計數，抄到另一部裝置後，每次都要抄最新的一份，否則後端會當作複製的金鑰而拒絕；真的同步 passkey 計數永遠是 0。

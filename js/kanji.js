@@ -1,3 +1,4 @@
+import { cloud } from './cloud.js';
 import { $, html, put, raw, seeded, dayOf, toast } from './dom.js';
 import { load, go, book } from './live.js';
 import { store, stage, setCard, state, saveItem } from './store.js';
@@ -20,7 +21,7 @@ export const kanjiView = {
     <p class="dim">${g < 7 ? `日本政府規定${NAME[g]}要學會的 ${list.length} 字。全國同一張表，教科書只有過了這一年才會不注音。` : '其餘 1110 個常用漢字，由中學開始學，高校畢業前要能讀寫主要的字。'}你記牢了 ${f} 字，正在學 ${l} 字。</p>
     <div class="row"><button class="pri" data-act="go" data-arg="fifty-${g}">漢字五十問測驗</button><button data-act="go" data-arg="review-kanji">溫習漢字</button><button data-act="know-all">這一級我全部識，不用溫習</button></div>
     <div class="kgrid" style="margin-top:18px" lang="ja">${list.map(k => { const s = stage(kid(k.k)); return html`<a href="#k-${hex(k.k)}" class="${s === 'learn' ? 'l' : ['firm', 'done'].includes(s) ? 'f' : ''}">${k.k}</a>`; })}</div>
-    <p class="note" style="margin-top:14px">黃底是正在學，綠底是已經記牢。</p></div></div>`;
+    <p class="note" style="margin-top:14px">黃底是正在學，綠底是已經記牢。${cloud.in ? html`在紙上練字的話，可以<a href="#photo-kanji">影練字紙給老師逐個看</a>。` : ''}</p></div></div>`;
   },
 };
 /** 五十問：二十五題讀、二十五題寫，每題兩分，和日本小學學期末一樣 */

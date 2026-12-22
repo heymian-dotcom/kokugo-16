@@ -10,6 +10,7 @@
     "dev": "node dev.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "e2e": "node test/e2e.mjs",
+    "test:pages": "node test/away.mjs && node test/ai-class.mjs && node test/live-class.mjs && node test/voice.mjs && node test/photo.mjs",
     "test:firestore": "KOKUGO_STORE=firestore node --test test/api.test.mjs test/auth.test.mjs test/live.test.mjs"
   },
   "dependencies": {

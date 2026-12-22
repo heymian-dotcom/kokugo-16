@@ -71,7 +71,8 @@ export function mediaRoutes(media) {
     async get(c) {
       const m = await need().get(id(c)); if (!m) fail('not_found', 'no such media');
       // 瀏覽器留一年，但只給同一個登入用：登出之後，別人不可以由快取取回相片
-      c.res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); c.res.setHeader('Vary', 'Origin, Authorization');
+      // 相片（手寫作文、書頁）完全不留在瀏覽器的磁碟；聲音照舊快取，重聽才快
+      c.res.setHeader('Cache-Control', m.type.startsWith('image/') ? 'private, no-store' : 'private, max-age=31536000, immutable'); c.res.setHeader('Vary', 'Origin, Authorization');
       c.res.writeHead(200, { 'Content-Type': m.type, 'Content-Length': m.bytes.length }); c.res.end(m.bytes);
     },
     async put(c) {

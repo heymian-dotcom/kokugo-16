@@ -24,6 +24,12 @@
 
 中途斷線、關了畫面或連結過期，重新貼上同一行就會接着做，不會重複建立。
 
+## 裝好之後
+
+1. 到網頁的「設定」→「自我測試」，按一下就用真的 OpenAI 逐項試：文字、朗讀、聽寫、圖像、語音課……。每項會說明成功與否和怎樣處理，開始前會先列出估計費用。
+2. 頂部的「職員室」是全部功能的入口。平時不用特地去：課文頁有「聽老師讀」「讀給老師聽」「精讀」，授業頁可以開聲上課，交卷後可以請老師批改全卷，圖書室可以影自己的書。
+3. 在另一部裝置多加一個 passkey（「設定」→「登入與安全」），遺失手機時仍可以登入。
+
 ## 日後管理
 
 貼上同一行指令，就會出現選單：
@@ -47,6 +53,8 @@
 
 OpenAI 的[支援地區名單](https://developers.openai.com/api/docs/supported-countries)目前沒有香港。官方說明：在名單以外的地方使用或提供服務，帳戶可能被封鎖或暫停。
 
+即時語音課的聲音由你的裝置直接連到 OpenAI，會用你所在地的 IP；其餘功能只由東京的後端連線。所以只有語音課接不通、其他功能正常的時候，也可能是地區的限制。
+
 ## 安全
 
 - 金鑰只存放在 Google Secret Manager，不會出現在網頁、指令記錄、檔案或日誌。
@@ -60,4 +68,4 @@ OpenAI 的[支援地區名單](https://developers.openai.com/api/docs/supported-
 
 在 [Cloud Run](https://console.cloud.google.com/run) 刪除服務 `kokugo-ai`，AI 就會停用，學習記錄仍然保留。重新貼上安裝指令可以恢復。要連資料一併刪除，再到控制台刪除 Firestore 的 `kokugo` 資料庫（先關閉刪除保護）、名稱以 `kokugo-ai-` 開頭的儲存空間，以及 Secret Manager 兩項 `kokugo-ai-` 秘密。
 
-維護者請看 [DESIGN.md](DESIGN.md)。測試：在 `server/` 執行 `npm test`、`npm run e2e` 和 `python3 test/test_setup.py`。
+維護者請看 [DESIGN.md](DESIGN.md) 和 [FEATURES.md](FEATURES.md)。測試：在 `server/` 執行 `npm test`、`npm run e2e`、`npm run test:pages` 和 `python3 test/test_setup.py`。

@@ -23,7 +23,7 @@ export function weakPassword(pw, own = []) {
 }
 
 export function createAuth({ cfg, store, now }) {
-  const kChallenge = hmac(cfg.secret, 'webauthn challenge'), kPassword = hmac(cfg.secret, 'password'), handle = hmac(cfg.secret, 'user handle').toString('base64url');
+  const kChallenge = hmac(cfg.secret, 'webauthn challenge'), kPassword = hmac(cfg.secret, 'password'), kSession = hmac(cfg.secret, 'session token'), handle = hmac(cfg.secret, 'user handle').toString('base64url');
   const own = [...new Set([...cfg.rpId.split('.'), ...cfg.rpId.split(/[.-]/)])].filter(x => x.length > 3).map(x => x.toLowerCase());
   const load = async () => await store.get(KEY);
   // 未登入的請求先看這份三秒內的名單，不認得的 passkey 即時拒絕：洪流碰不到資料庫，就不用設全局上限，擁有者也不會被一起擋住
@@ -99,15 +99,18 @@ export function createAuth({ cfg, store, now }) {
   }
 
   // —— 登入狀態 ——
+  // token 的後半是伺服器自己的 HMAC，亂造的不用讀資料庫就知道是假的。前半 16 位元組隨機，猜不到
+  const mark = head => hmac(kSession, head).subarray(0, 16), newToken = () => { const head = randomBytes(16); return Buffer.concat([head, mark(head)]).toString('base64url'); };
+  const genuine = tok => { const b = Buffer.from(tok, 'base64url'); return b.length === 32 && b.toString('base64url') === tok && timingSafeEqual(b.subarray(16), mark(b.subarray(0, 16))); };
   const dead = x => now() - x.seen > IDLE || now() - x.created > LIFE;
   function openSession(s, device, keyId) {
-    const tok = token(32); for (const [k, x] of Object.entries(s.sessions)) if (dead(x)) delete s.sessions[k];
+    const tok = newToken(); for (const [k, x] of Object.entries(s.sessions)) if (dead(x)) delete s.sessions[k];
     const old = Object.entries(s.sessions).sort((a, b) => b[1].seen - a[1].seen).slice(MAX_SESSIONS - 1); for (const [k] of old) delete s.sessions[k];
     s.sessions[sha(tok)] = { id: token(9), device, key: keyId, created: now(), seen: now(), fresh: 0 }; return tok; // 剛登入不等於剛確認過：token 被偷也不能馬上改密碼、加 passkey
   }
   /** 核對 Bearer；沒有登入就丟出 login_required */
   async function session(header) {
-    const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header || ''); if (!m) fail('login_required', 'please log in');
+    const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header || ''); if (!m || !genuine(m[1])) fail('login_required', 'please log in');
     const h = sha(m[1]), s = await load(), x = s && Object.hasOwn(s.sessions, h) ? s.sessions[h] : null; if (!x || dead(x)) fail('login_required', 'please log in');
     if (now() - x.seen > 10 * MIN) await store.tx(async t => { const c = await t.get(KEY); if (c?.sessions[h]) { c.sessions[h].seen = now(); t.set(KEY, c); } }); // 不必每個請求都寫
     return { hash: h, ...x };

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { join } from 'node:path';
@@ -102,6 +102,16 @@ describe('登入狀態', () => {
     k.token = (await k.login())[1].token; const t0 = k.clock.t; for (let d = 10; d < 60; d += 10) { k.clock.t = t0 + d * DAY; assert.equal((await k.api('GET', '/v1/usage'))[0], 200); } k.clock.t = t0 + 60 * DAY + 1000; assert.equal(code(await k.api('GET', '/v1/usage')), 'login_required');
   });
   test('沒有、亂寫、格式錯的 token', async () => { for (const t of ['', 'x', 'A'.repeat(43)]) assert.equal(code(await k.api('GET', '/v1/me', undefined, { token: t })), 'login_required'); });
+  test('亂造的 token 在讀資料庫之前就拒絕；真的 token 改一個字也不行', async () => {
+    const get = k.store.get.bind(k.store); let reads = 0; k.store.get = (...a) => { reads++; return get(...a); };
+    try {
+      const flip = i => { const b = Buffer.from(k.token, 'base64url'); b[i] ^= 1; return b.toString('base64url'); };
+      for (const t of ['A'.repeat(43), randomBytes(32).toString('base64url'), flip(0), flip(15), flip(16), flip(31)]) assert.equal(code(await k.api('GET', '/v1/me', undefined, { token: t })), 'login_required', t); assert.equal(reads, 0);
+      assert.equal((await k.api('GET', '/v1/me'))[0], 200); assert.ok(reads > 0); reads = 0;
+      await k.api('POST', '/v1/logout', {}); assert.equal(code(await k.api('GET', '/v1/me')), 'login_required'); assert.ok(reads > 0, '自己發過而已登出的，仍要查資料庫才知道');
+    } finally { k.store.get = get; }
+  });
+  test('別的伺服器秘密發出的 token 不接受', async () => { await k.restart(k.code, { SERVER_SECRET: 'another-secret-another-secret-another-secret' }); assert.equal(code(await k.api('GET', '/v1/me')), 'login_required'); });
   test('重要操作要五分鐘內 reauth', async () => {
     const need = [['POST', '/v1/password', { password: 'atarashii 88 pasu' }], ['POST', '/v1/passkeys/options', {}], ['DELETE', '/v1/passkeys/' + k.key.id], ['PUT', '/v1/limit', { usd: 500 }], ['POST', '/v1/logout', { all: true }]];
     for (const t of [k.token, (await k.login())[1].token]) for (const [m, p, b] of need) assert.equal(code(await k.api(m, p, b, { token: t })), 'reauth_required', '剛設定或剛登入也不例外 ' + p); assert.equal((await k.api('PUT', '/v1/limit', { usd: 50 }))[0], 200, '調低不用');

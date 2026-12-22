@@ -3,6 +3,13 @@ import { html } from './dom.js';
 
 export const toHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 export const hasKanji = s => /[一-龯々〆ヶ]/.test(s);
+/** 課文的注音記號：{漢字:かな} 是作者或原書自己注的，{漢字;かな} 是自動注的 */
+export const SEG = /\{([^{}:;]+)([:;])([^{}]+)\}/g;
+export const plainOf = m => m.replace(SEG, '$1');
+/** 課文怎樣數句：畫面標色、朗讀、引文連結都用同一種數法，所以只在這裏定義（tools/works.py 有同一套） */
+export const CHUNK = /[^。！？」）]*[。！？」）]+|[^。！？」）]+$/g, ENDS = /[。！？]」?）?$/;
+/** 去掉詞頭詞尾相同的假名：取り上げる・とりあげる → ['', '取り上', 'とりあ', 'げる'] */
+export function split(s, r) { const H = toHira(s), S = [...s]; let a = 0, b = 0; while (a < S.length && !hasKanji(S[a]) && H[a] === r[a]) a++; while (b < S.length - a && !hasKanji(S[S.length - 1 - b]) && H[H.length - 1 - b] === r[r.length - 1 - b]) b++; return [s.slice(0, a), s.slice(a, s.length - b), r.slice(a, r.length - b), b ? s.slice(-b) : '']; }
 const SMALL = 'ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ';
 export const moras = k => { const o = []; for (const c of k) { if (SMALL.includes(c) && o.length) o[o.length - 1] += c; else o.push(c); } return o; };
 

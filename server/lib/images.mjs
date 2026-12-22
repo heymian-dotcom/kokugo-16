@@ -11,20 +11,24 @@ function sizeOk(s) {
 
 export function createImages({ up, budget, media, now }) {
   const jobs = new Map();
-  /** 畫一張要一兩分鐘，手機很容易中途鎖屏斷線。已經付了錢，所以繼續畫完；十分鐘內用同樣要求再試就直接交回，不用重畫 */
+  /**
+   * 畫一張要一兩分鐘，手機很容易中途鎖屏斷線。已經付了錢，所以繼續畫完；十分鐘內用同樣要求再試就直接交回，不用重畫。
+   * 帶 tag（這一張的編號）的，交出去之後也留十分鐘：手機收不到回應而後端以為已經送到，也可以再取。想要另一張就換一個 tag。
+   */
   return async function image(c) {
     if (!media) fail('not_found', 'media storage is not configured');
-    const b = await c.json(256 * 1024), { prompt, size = '1536x1024', quality = 'high', model = 'gpt-image-2.6-sunburst', refs = [] } = b;
+    const b = await c.json(256 * 1024), { prompt, size = '1536x1024', quality = 'high', model = 'gpt-image-2.6-sunburst', refs = [], tag = '' } = b;
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 30000) fail('bad_request', 'prompt is required', { param: 'prompt' });
     if (typeof size !== 'string' || !sizeOk(size)) fail('bad_request', 'unsupported size', { param: 'size' });
     if (!QUALITY.includes(quality)) fail('bad_request', 'unsupported quality', { param: 'quality' });
     if (typeof model !== 'string' || !MODEL.test(model)) fail('bad_request', 'this model is not allowed', { param: 'model' });
     if (!Array.isArray(refs) || refs.length > 16 || refs.some(r => typeof r !== 'string' || !MEDIA_ID.test(r))) fail('bad_request', 'malformed refs', { param: 'refs' });
+    if (typeof tag !== 'string' || tag.length > 80) fail('bad_request', 'malformed tag', { param: 'tag' });
     Object.assign(c.note, { task: 'image', model });
-    const key = sha(JSON.stringify([prompt, size, quality, model, refs])), t = now(); for (const [k, j] of jobs) if (j.done && j.done + 600000 < t) jobs.delete(k);
+    const key = sha(JSON.stringify([prompt, size, quality, model, refs, tag])), t = now(); for (const [k, j] of jobs) if (j.done && j.done + 600000 < t) jobs.delete(k);
     let job = jobs.get(key);
     if (!job) { job = { done: 0 }; jobs.set(key, job); job.p = draw({ prompt, size, quality, model, refs }, c.note).then(id => { job.done = now(); return id; }, e => { jobs.delete(key); throw e; }); job.p.catch(() => {}); }
-    const id = await job.p; if (!c.signal.aborted) jobs.delete(key);
+    const id = await job.p; if (!tag && !c.signal.aborted) jobs.delete(key);
     return { id };
   };
   async function draw({ prompt, size, quality, model, refs }, note) {

@@ -71,7 +71,8 @@ describe('朗讀', () => {
   test('加料、回答問題、漏句：重試一次就好', async () => { for (const w of ['add', 'answer', 'skip']) { const n = wsCalls().length, t = `今日は何曜日ですか。七足す八はいくつですか。MOCK:${w}`, [st, v] = await speak(t); assert.equal(st, 200, w); assert.equal(v.said, t); assert.equal(wsCalls().length, n + 2, w); } });
   test('同一引擎兩次都錯就換引擎；全部都錯就報錯，不存檔', async () => {
     k.ai.say = (t, { engine }) => (engine === 'audio' ? t : 'はい、どうぞ。' + t); let n = [wsCalls().length, http().length], r = await speak('換引擎の文です。'); assert.equal(r[0], 200); assert.deepEqual([wsCalls().length - n[0], http().length - n[1]], [2, 1]); assert.equal(http().at(-1).body.model, 'gpt-audio-1.5');
-    k.ai.say = t => t + 'いかがでしたか。'; r = await speak('全部だめな文です。'); assert.equal(code(r), 'upstream_error'); assert.equal(r[1].error.upstream, 'transcript_mismatch'); k.ai.say = undefined; assert.equal((await speak('全部だめな文です。'))[0], 200);
+    k.ai.say = t => t + 'いかがでしたか。'; r = await speak('全部だめな文です。'); assert.equal(code(r), 'upstream_error'); assert.equal(r[1].error.upstream, 'transcript_mismatch'); k.ai.say = undefined;
+    const m = wsCalls().length; r = await speak('全部だめな文です。'); assert.equal(r[1].error.upstream, 'transcript_mismatch'); assert.equal(wsCalls().length, m, '讀不準的句子兩星期內不再試'); assert.equal((await speak('全部だめな文です。', { fresh: true }))[0], 200); assert.equal((await speak('全部だめな文です。'))[0], 200); assert.equal(wsCalls().length, m + 1);
     n = http().length; r = await speak('音声エンジン。', { engine: 'audio' }); assert.equal(r[0], 200); assert.equal(http().length, n + 1); assert.ok(Math.abs(r[1].ms - 770) < 5);
   });
   test('逐字稿齊全但聲音斷了，也當作失敗', async () => assert.equal(code(await speak('これは長い文章なので、短い音では足りません。MOCK:noaudio')), 'upstream_error'));
@@ -97,6 +98,10 @@ describe('聽寫、圖像、媒體', () => {
   });
   test('圖像：中途斷線再試，不會重畫一張', async () => {
     k.ai.draw = 400; const n = () => k.ai.log.filter(l => l.path === '/v1/images/generations').length, n0 = n(), ac = new AbortController(), p = k.raw('/v1/image', { method: 'POST', body: { prompt: '鎖屏' }, signal: ac.signal }).catch(() => {}); await wait(100); ac.abort(); await p; const r = await k.api('POST', '/v1/image', { prompt: '鎖屏' }); assert.equal(r[0], 200); assert.equal(n(), n0 + 1); k.ai.draw = 10; await k.api('POST', '/v1/image', { prompt: '鎖屏' }); assert.equal(n(), n0 + 2, '正常交回之後再要求，就是想要另一張');
+  });
+  test('圖像：帶編號的要求，交出去之後再要也是同一張，換編號才會重畫', async () => {
+    const n = () => k.ai.log.filter(l => l.path === '/v1/images/generations').length, n0 = n(), ask = tag => k.api('POST', '/v1/image', { prompt: '同一幅', tag }); const a = await ask('w-1'), b = await ask('w-1'); assert.equal(a[0], 200); assert.equal(a[1].id, b[1].id); assert.equal(n(), n0 + 1);
+    await ask('w-2'); assert.equal(n(), n0 + 2); assert.equal(k.ai.log.at(-1).body.tag, undefined, '編號不送去 OpenAI'); assert.equal(code(await ask('x'.repeat(81))), 'bad_request'); assert.equal(code(await ask(5)), 'bad_request');
   });
   test('上傳相片：核對檔頭和大小', async () => {
     const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]), [st, v] = await k.api('PUT', '/v1/media', jpg, type('image/jpeg')); assert.equal(st, 200); const g = await k.raw('/v1/media/' + v.id); assert.equal(g.headers.get('content-type'), 'image/jpeg'); assert.equal(g.headers.get('x-content-type-options'), 'nosniff'); assert.deepEqual(Buffer.from(await g.arrayBuffer()), jpg);

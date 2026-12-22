@@ -8,6 +8,8 @@ import { gate, sha } from './util.mjs';
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar']);
 const MODELS = { realtime: [/^gpt-realtime-\d+(\.\d+)?(-mini)?$/, 'gpt-realtime-2.1'], audio: [/^gpt-audio-(\d+(\.\d+)?|mini)$/, 'gpt-audio-1.5'] };
 const OTHER = { realtime: 'audio', audio: 'realtime' };
+/** 讀不準的句子記多久：兩星期內直接回同樣的錯誤，不再付錢試；fresh 可以略過 */
+const UNREAD = 14 * 86400000, unread = () => new Fail('upstream_error', 'the voice did not read the text faithfully', { upstream: 'transcript_mismatch' });
 /** 這些錯誤換一個引擎也一樣，不必再試 */
 const FATAL = new Set(['upstream_key', 'upstream_quota', 'upstream_region', 'budget']);
 
@@ -66,8 +68,9 @@ export function createSpeak({ up, budget, media, store, log = () => {} }) {
     return job;
 
     async function run() {
-      if (!fresh) { const old = await store.get('speak/' + key); if (old && await media.has(old.id)) return old; }
-      const made = await line(() => make({ text, voice, style: style.trim(), engine, model, note: c.note }));
+      const old = await store.get('speak/' + key), good = old?.id && await media.has(old.id); if (good && !fresh) return old;
+      if (!fresh && old?.bad > Date.now() - UNREAD) throw unread(); // 古文、罕見人名這類句子，再試也一樣讀不準，而每次試三遍都要付錢
+      const made = await line(() => make({ text, voice, style: style.trim(), engine, model, note: c.note })).catch(async e => { if (!good && e?.extra?.upstream === 'transcript_mismatch') await store.tx(async t => { t.set('speak/' + key, { bad: Date.now() }); }).catch(() => {}); throw e; });
       const mp3 = await toMp3(made.pcm), out = { id: await media.put(mp3, 'audio/mpeg'), ms: pcmMs(made.pcm), said: made.said };
       await store.tx(async t => { t.set('speak/' + key, out); }); return out;
     }
@@ -86,7 +89,7 @@ export function createSpeak({ up, budget, media, store, log = () => {} }) {
         unlike = true; log({ kind: 'speak_mismatch', model: m, cost: v.cost, limit: v.limit, chars: text.length, ms });
       } catch (e) { if (!(e instanceof Fail)) throw e; if (FATAL.has(e.code)) throw e; first ??= e; }
     }
-    throw unlike ? new Fail('upstream_error', 'the voice did not read the text faithfully', { upstream: 'transcript_mismatch' }) : first;
+    throw unlike ? unread() : first;
   }
   async function attempt(name, o) {
     const hold = await budget.reserve(voiceGuess(o.model, o.text.length), 5 * 60000); let usd = 0;

@@ -31,23 +31,26 @@ function turn(t, save = true) {
 addEventListener('storage', e => { if (allowed && (e.key === KEY || e.key === null)) turn(ls.get(KEY), false); });
 
 // —— 接口 ——
-/** 送往後端。body 可以是物件（JSON）或 Blob；raw 直接傳回 Response（串流、二進位）。錯誤一律是 CloudError */
+/**
+ * 送往後端。body 可以是物件（JSON）或 Blob；raw：true 直接傳回 Response（串流），'blob' 讀完整份才傳回 Blob。
+ * wait：最多等幾毫秒（連同讀完內容；串流只算到開始有回應為止），到時是 timeout。錯誤一律是 CloudError
+ */
 export async function api(path, { method, body, raw, signal, type, keepalive, wait } = {}) {
-  const t = token, bin = body instanceof Blob, headers = {}, ac = wait ? new AbortController() : null; let late = false;
-  const timer = ac && setTimeout(() => { late = true; ac.abort(); }, wait);
+  const t = token, bin = body instanceof Blob, headers = {}, ac = wait || signal ? new AbortController() : null, stop = () => ac.abort(); let late = false, open = false;
+  const timer = wait && setTimeout(() => { late = true; stop(); }, wait); if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
   if (t) headers.Authorization = 'Bearer ' + t;
   if (body !== undefined) headers['Content-Type'] = bin ? type || (body.type || 'application/octet-stream').split(';')[0] : 'application/json';
-  const lost = e => { if (e instanceof CloudError) throw e; throw new CloudError(!late && (signal?.aborted || e?.name === 'AbortError') ? 'cancelled' : 'offline'); };
+  const lost = e => { if (e instanceof CloudError) throw e; throw new CloudError(late ? 'timeout' : signal?.aborted || e?.name === 'AbortError' ? 'cancelled' : 'offline'); };
   try {
-    const go = keepalive => fetch(CLOUD + path, { method: method || (body === undefined ? 'GET' : 'POST'), headers, body: body === undefined ? undefined : bin ? body : JSON.stringify(body), signal: signal || ac?.signal, keepalive, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const go = keepalive => fetch(CLOUD + path, { method: method || (body === undefined ? 'GET' : 'POST'), headers, body: body === undefined ? undefined : bin ? body : JSON.stringify(body), signal: ac?.signal, keepalive, credentials: 'omit', referrerPolicy: 'no-referrer' });
     // keepalive 有總量上限，個別瀏覽器也不准它做跨網域預檢；這時改用普通請求，否則會一直當作斷線
     const r = await go(keepalive).catch(e => keepalive && e?.name === 'TypeError' && navigator.onLine !== false ? go(false) : Promise.reject(e));
-    if (r.ok) return raw ? r : r.status === 204 ? {} : await r.json();
+    if (r.ok) { open = raw === true; return raw === 'blob' ? await r.blob() : raw ? r : r.status === 204 ? {} : await r.json(); } // 串流未讀完：signal 之後仍然要停得到它
     const v = (await r.json().catch(() => null))?.error || {};
     const code = v.code || { 401: 'login_required', 403: 'forbidden', 404: 'not_found', 413: 'too_large', 429: 'rate_limited', 503: 'upstream_busy' }[r.status] || (r.status >= 500 ? 'upstream_error' : 'bad_request');
     if (code === 'login_required' && t && t === token) { cloud.expired = true; turn(''); }
-    throw new CloudError(code, { message: v.message, status: r.status, retry: v.retry, model: v.model, param: v.param });
-  } catch (e) { return lost(e); } finally { clearTimeout(timer); }
+    throw new CloudError(code, { message: v.message, status: r.status, retry: v.retry, model: v.model, param: v.param, id: v.id, upstream: v.upstream });
+  } catch (e) { return lost(e); } finally { clearTimeout(timer); if (!open) signal?.removeEventListener('abort', stop); }
 }
 
 // —— passkey ——
@@ -91,11 +94,14 @@ export async function setup(code, password, name) {
   try { turn((await api('/v1/setup/finish', { body: { code, password, credential, device: name || deviceName() } })).token); made = null; }
   catch (e) { if (e.param !== 'password') made = null; throw e; }
 }
+/** 登出之前要先收尾的事（例如語音課要報告結束，登出之後就報不到）：傳回 Promise 的函數，最多等三秒 */
+export const beforeOut = new Set();
 /** all：登出所有裝置（要先 reauth）；clean：未送達的 AI 資料也不留。後端連不上時，本機一樣登出 */
 export async function logout(all, clean) {
+  await Promise.race([Promise.allSettled([...beforeOut].map(f => f())), new Promise(f => setTimeout(f, 3000))]);
   await flushDb(4000);
   try { await api('/v1/logout', { body: all ? { all: true } : {}, wait: 8000 }); } catch (e) { if (all) throw e; }
-  turn(''); if (clean) ls.set(LATER, '');
+  turn(''); if (clean) { hold(false); laters().forEach(k => ls.set(k, '')); }
 }
 
 // —— 資料：整個空間在記憶體有一份快照，寫入先改快照、合併成一批送出，再用 rev 輪詢取回其他裝置的改動 ——
@@ -112,9 +118,32 @@ function peek(path) { let data = docs.get(path)?.data, wait = false; for (const 
 
 function closeDb() { docs.clear(); hears.clear(); touched.clear(); cursor = pulling = nextPull = sending = null; fails = 0; clearTimeout(sendT); clearTimeout(waitT); sendT = waitT = 0; const q = queue; queue = []; q.forEach(drop); if (token) wake(); }
 const drop = w => w.keep ? w.ok.forEach(f => f(false)) : w.no.forEach(f => f(new CloudError('revoked')));
-/** AI 功能的成果未送達時存一份在本機，重新整理或過期登出都不會不見；下次登入補交 */
-const keepLater = () => { const L = [...(sending || []), ...queue].filter(w => w.keep).map(({ op, path, data }) => ({ op, path, data })), s = L.length ? JSON.stringify(L) : ''; if (s.length < 2e6) ls.set(LATER, s); };
-function wake() { try { for (const { op, path, data } of JSON.parse(ls.get(LATER) || '[]')) queue.push({ op, path, data, keep: true, ok: [], no: [] }); } catch { ls.set(LATER, ''); } if (queue.length) hurry(500); }
+/**
+ * AI 功能的成果未送達時存一份在本機，重新整理或過期登出都不會不見；下次登入補交。
+ * 每個分頁各有一份（LATER.編號），所以兩個分頁同時離線也不會互相蓋掉；分頁開着就握着同名的鎖。
+ * 其他分頁等這把鎖：等到了就表示那一頁已經關掉，剩下的由等到的一頁接手。
+ */
+const MINE = LATER + '.' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), locks = navigator.locks, watching = new Set(); let unlock = null;
+const laters = () => { try { return Object.keys(localStorage).filter(k => k === LATER || k.startsWith(LATER + '.')); } catch { return []; } };
+/** 這個分頁仍然開着的記號 */
+function hold(on) { if (!on) { unlock?.(); unlock = null; } else if (!unlock && locks) { const p = new Promise(f => { unlock = f; }); locks.request(MINE, () => p).catch(() => {}); } }
+const keepLater = () => { const L = [...(sending || []), ...queue].filter(w => w.keep).map(({ op, path, data, make, at }) => ({ op, path, data, make, at })), s = L.length ? JSON.stringify(L) : ''; if (s) hold(true); if (s.length < 2e6) ls.set(MINE, s); };
+/** 接手一份隊伍。同一份文件兩邊都改過時，按改動的時間排先後 */
+function adopt(key) {
+  const got = ls.get(key); if (!token || !got) return; let L = []; try { L = JSON.parse(got).filter(w => ['set', 'merge', 'delete'].includes(w?.op) && /^ai\//.test(w.path)); } catch { /* 壞了，丟掉 */ }
+  const soft = x => x.op === 'merge' || x.make, join = x => Object.assign(x, { op: 'merge', make: false, base: undefined }); // soft：只寫一部分，不可以當作整份重寫
+  for (const { op, path, data, make, at = 0 } of L) {
+    const w = { op, path, data, make, at, keep: true, base: make ? 0 : undefined, ok: [], no: [] }, going = sending?.find(x => x.path === path); if (going && going.at > at && !soft(w)) continue;
+    const i = queue.findIndex(x => x.path === path && (x.at || 0) > at), before = queue.slice(0, i < 0 ? queue.length : i).filter(x => x.path === path).pop(), next = queue[i]; if (next && !soft(next)) continue; // 後來已整份重寫或刪除，舊的一份不用再送
+    if (w.make && before && before.op !== 'delete') join(w); if (next?.make && w.op !== 'delete') join(next); next ? queue.splice(i, 0, w) : queue.push(w);
+    tell(path);
+  }
+  keepLater(); if (key !== MINE) ls.set(key, ''); if (queue.length) hurry(500);
+}
+function watch(key) { if (key === MINE || watching.has(key)) return; if (!locks) return adopt(key); watching.add(key); locks.request(key, () => { watching.delete(key); adopt(key); }).catch(() => watching.delete(key)); }
+/** 登入後打開這一頁就拿着鎖：等到寫入時才拿，另一個分頁可能搶先拿到，以為這個分頁已經關掉 */
+function wake() { hold(true); adopt(MINE); laters().forEach(watch); if (queue.length) hurry(500); }
+addEventListener('storage', e => { if (token && locks && e.newValue && e.key?.startsWith(LATER)) watch(e.key); });
 
 const tell = p => { touched.add(dirOf(p)); if (telling) return; telling = true; Promise.resolve().then(() => { telling = false; const t = new Set(touched); touched.clear(); if (cursor !== null) for (const h of [...hears]) if (t.has(h.dir)) shout(h); }); };
 function shout(h) {
@@ -141,15 +170,15 @@ setInterval(() => { if (token && hears.size && cursor !== null && !document.hidd
 const back = () => { if (!token || document.hidden) return; if (cursor !== null) pull().catch(() => {}); if (queue.length) { fails = 0; hurry(0); } };
 document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('pageshow', e => { if (e.persisted) back(); });
 
-/** base：這裏見過的版本。後端那一份若比它新就不寫，先取回來合併（見 clash）。只有 store.js 的資料用；AI 功能的文件是整份以後寫的為準 */
-function write(op, path, data, keep, base) {
+/** base：這裏見過的版本。後端那一份若比它新就不寫，先取回來合併（見 clash）。只有 store.js 的資料用；AI 功能的文件是整份以後寫的為準。make：mergeDoc 以為文件未有，建立它；原來已經有就改為合併 */
+function write(op, path, data, keep, base, make) {
   if (!token) return Promise.reject(new CloudError('revoked'));
   if (data !== undefined && JSON.stringify(data).length > 880000) return Promise.reject(new CloudError('too_large'));
   return new Promise((ok, no) => {
-    const w = { op, path, data: data === undefined ? undefined : JSON.parse(JSON.stringify(data)), keep, base, ok: [ok], no: [no] }, i = queue.findIndex(x => x.path === path), going = sending?.find(x => x.path === path);
+    const w = { op, path, data: data === undefined ? undefined : JSON.parse(JSON.stringify(data)), keep, base, make, at: Date.now(), ok: [ok], no: [no] }, i = queue.map(x => x.path).lastIndexOf(path), going = sending?.find(x => x.path === path);
     if (base !== undefined && going) w.base = going.base; // 前一次還在途中，寫的時候並未見過更新的版本
     // 同一份文件排隊中的改動合成一個，少走一程
-    if (i >= 0 && (op !== 'merge' || queue[i].op !== 'delete')) { const q = queue[i]; Object.assign(q, op === 'merge' ? { data: merge(q.data, w.data) } : { op, data: w.data }); q.keep ||= keep; q.ok.push(ok); q.no.push(no); }
+    if (i >= 0 && (op !== 'merge' || queue[i].op !== 'delete')) { const q = queue[i]; Object.assign(q, op === 'merge' ? { data: merge(q.data, w.data) } : { op, data: w.data }); q.keep ||= keep; q.at = w.at; if (keep && op !== 'merge') { q.base = base; q.make = make; } q.ok.push(ok); q.no.push(no); }
     else queue.push(w);
     if (keep) keepLater(); tell(path); document.hidden ? Promise.resolve().then(send) : hurry(40); // 頁面正在離開：計時器未必再有機會執行
   });
@@ -158,15 +187,16 @@ function write(op, path, data, keep, base) {
 const bye = () => { if (queue.length) send(); }; addEventListener('pagehide', bye); document.addEventListener('visibilitychange', () => { if (document.hidden) bye(); });
 const hurry = ms => { clearTimeout(sendT); sendT = setTimeout(send, ms); };
 const done = (w, rev) => { const cur = docs.get(w.path); docs.set(w.path, { rev: Math.max(rev, cur?.rev || 0), data: apply(cur?.data, w) }); w.ok.forEach(f => f()); };
-async function send() {
+async function send() { // 同一份文件的兩個改動分兩批：後端按文件判斷有沒有過時，不分開就會兩個一起作廢
   if (sending || !queue.length || !token) return; clearTimeout(sendT);
   const g = gen, batch = []; let size = 0;
-  while (queue.length && batch.length < 50) { const n = queue[0].data === undefined ? 0 : JSON.stringify(queue[0].data).length; if (batch.length && (size + n > 2e6 || queue[0].solo || batch[0].solo)) break; size += n; batch.push(queue.shift()); }
+  while (queue.length && batch.length < 50) { const n = queue[0].data === undefined ? 0 : JSON.stringify(queue[0].data).length; if (batch.length && (size + n > 2e6 || queue[0].solo || batch[0].solo || batch.some(w => w.path === queue[0].path))) break; size += n; batch.push(queue.shift()); }
   sending = batch; const small = size < 15000; // keepalive：送到一半離開頁面也會送完。上限 64KB，中文每字三個位元組
   try {
     const { rev, stale = [] } = await api('/v1/data', { body: { ops: batch.map(({ op, path, data, base }) => ({ op, path, data, base })) }, wait: 60000, keepalive: small }); if (g !== gen) { batch.forEach(drop); return; }
-    sending = null; fails = 0; const late = batch.filter(w => stale.includes(w.path));
-    for (const w of batch) if (!late.includes(w)) { done(w, rev || 0); for (const q of queue) if (q.path === w.path && q.base !== undefined) q.base = rev; tell(w.path); }
+    sending = null; fails = 0; const late = batch.filter(w => stale.includes(w.path) && !w.make);
+    for (const w of batch.filter(w => w.make && stale.includes(w.path))) queue.unshift({ ...w, op: 'merge', make: false, base: undefined }); // 以為未有，原來別的裝置已經建立：改為合併
+    for (const w of batch) if (!stale.includes(w.path)) { done(w, rev || 0); for (const q of queue) if (q.path === w.path && q.base !== undefined && !q.make) q.base = rev; tell(w.path); }
     if (late.length) clash(late);
   } catch (e) {
     if (g !== gen) { batch.forEach(drop); return; } sending = null; const wrong = ['not_found', 'bad_request', 'too_large', 'conflict', 'forbidden'].includes(e.code);
@@ -186,16 +216,18 @@ async function clash(late) {
   mending++; const g = gen, e = await pull().then(() => new CloudError('conflict'), e => e); mending--; if (g !== gen) { late.forEach(drop); return; }
   late.forEach(w => tell(w.path)); await null; late.forEach(w => w.no.forEach(f => f(e))); // tell 在同一輪稍早排了隊，所以到這裏畫面和 store.js 已經收到新的一版
 }
-/** AI 功能的文件有幾份未送達 */
-export const unsentDocs = () => new Set([...(sending || []), ...queue].filter(w => w.keep).map(w => w.path)).size;
+/** AI 功能的文件有幾份未送達，包括其他分頁的 */
+export const unsentDocs = () => { const S = new Set([...(sending || []), ...queue].filter(w => w.keep).map(w => w.path)); for (const k of laters()) if (k !== MINE) try { for (const w of JSON.parse(ls.get(k) || '[]')) S.add(w.path); } catch { /* 壞了的不算 */ } return S.size; };
 /** 登出前盡量送完 */
 async function flushDb(ms) { const end = Date.now() + ms; fails = 0; if (queue.length) hurry(0); while ((queue.length || sending || mending) && !fails && Date.now() < end) await new Promise(f => setTimeout(f, 50)); }
 
 /** AI 功能自己的資料，路徑 `ai/…`。先寫本機快照；斷線時傳回 false，之後自動補交 */
 export const setDoc = async (path, data) => (await write('set', path, data, true)) !== false;
-export const mergeDoc = async (path, data) => { await settled(); return (await write(peek(path).data === undefined ? 'set' : 'merge', path, data, true)) !== false; };
+export const mergeDoc = async (path, data) => { await settled().catch(() => {}); const make = peek(path).data === undefined; return (await write(make ? 'set' : 'merge', path, data, true, make ? 0 : undefined, make)) !== false; };
 export const dropDoc = async path => (await write('delete', path, undefined, true)) !== false;
 export async function getDoc(path) { await settled(); const v = peek(path).data; return v === undefined ? null : structuredClone(v); }
+/** 先向後端取最新的，再讀：要知道別的裝置現在做到哪裏時用，平日二十秒才取一次 */
+export const freshDoc = path => pull().catch(() => {}).then(() => getDoc(path));
 /** 路徑以 prefix 開頭的全部文件：[{path, data}]，例如 listDocs('ai/live-') */
 export async function listDocs(prefix) { await settled(); return [...new Set([...docs.keys(), ...queue.map(w => w.path), ...(sending || []).map(w => w.path)])].filter(p => p.startsWith(prefix)).map(path => ({ path, data: peek(path).data })).filter(x => x.data !== undefined).map(x => structuredClone(x)); }
 
@@ -231,7 +263,7 @@ const db = {
 export async function cloudUse(name) {
   if (!token) return null; const g = gen;
   const got = name === 'db' ? db : name === 'user' ? { id: async () => 'owner' }
-    : name === 'sample' ? (await import('./oai.js')).asSample() : name === 'dictation' ? (await import('./oai.js')).asDictation() : name === 'tts' ? (await import('./player.js')).asVoice() : null;
+    : name === 'tts' ? (await import('./player.js')).asVoice() : null;
   return g === gen ? got : null;
 }
 paint(); if (token) wake();

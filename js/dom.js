@@ -42,3 +42,6 @@ export const span = d => d < 1 ? '今天' : d < 31 ? `${d} 天` : d < 365 ? `${(
 
 /** 念給讀屏軟件聽的提示 */
 export const announce = t => { const e = $('#live'); if (e) { e.textContent = ''; setTimeout(() => { e.textContent = t; }, 60); } };
+/** 毫秒 → 分:秒 */
+export const mmss = ms => { const n = Math.floor(Math.abs(ms) / 1000); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+export const day = t => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日`; };

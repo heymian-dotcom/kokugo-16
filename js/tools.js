@@ -4,12 +4,10 @@ import { book, load, live, go } from './live.js';
 import { table, NAME } from './kanji.js';
 import { kanjiMap } from './dict.js';
 import { body, toolbar } from './reader.js';
-import { hasKanji, toHira } from './jp.js';
-import { tokenize } from './tok.js';
 import { voiceInfo, say, hush } from './voice.js';
 import { kanjiRow } from './sheet.js';
 import { aiName } from './ai.js';
-import { accountRow } from './login.js';
+import { cloud } from './cloud.js';
 // 字音對照、貼文讀解、課程計劃、設定
 // —— 用廣東話推日文讀音 ——
 let S = null, KT = [], quiz = null, sw = '國立大學';
@@ -31,20 +29,16 @@ function ask() { const L = KT.filter(k => k.g <= 7 && k.on.length === 1 && k.jy.
 const sq = () => { const { k, o, a } = quiz; return html`<div class="row" style="gap:22px"><span class="big" lang="ja">${k.k}</span><div><p style="margin:0">粵 <b>${k.jy[0]}</b>　韓 <b lang="ko">${k.ko[0] || '—'}</b></p><p class="note" style="margin:4px 0">音讀是哪一個？　答對 ${quiz.ok}／${quiz.n}</p></div></div><div class="row" style="margin-top:12px">${o.map(x => html`<button lang="ja" class="${a ? x === k.on[0] ? 'pri' : '' : ''}" data-act="sq" data-arg="${x}" ${raw(a ? 'disabled' : '')}>${x}</button>`)}${a ? html`<button data-act="sq-next">下一題</button>` : ''}</div>${a ? html`<p style="margin-top:10px">${a === k.on[0] ? '答對了。' : html`正確是 <b lang="ja">${k.on[0]}</b>。`}${FIN.find(f => f[0] === (k.jy[0].replace(/\d/, '').match(/(ng|[ptkmn])$/)?.[1] || '-'))[3]}</p>` : ''}`; };
 // —— 貼文讀解 ——
 let pd = null, pt = { title: '', text: '' }, pstep = '';
-const ali = (s, r) => { if (!r || !hasKanji(s)) return s; const H = toHira(s); let a = 0, b = 0; while (a < s.length && !hasKanji(s[a]) && H[a] === r[a]) a++; while (b < s.length - a && !hasKanji(s[s.length - 1 - b]) && H[s.length - 1 - b] === r[r.length - 1 - b]) b++; const mid = s.slice(a, s.length - b), rm = r.slice(a, r.length - b); return s.slice(0, a) + (rm ? `{${mid};${rm}}` : mid) + s.slice(s.length - b); };
 export const paste = {
   render: () => pd ? html`<div class="band"><div class="in"><div class="row sp"><h1 lang="ja">${pt.title || '貼文讀解'}</h1><div class="row"><button data-act="paste-save">存入書摘</button><button data-act="paste-back">換一段</button></div></div>${toolbar('')}<p class="note">注音由分詞程式自動標，名字和多音字會有錯；點字可以看其他讀法。</p>${body(pd, { id: 'paste', title: pt.title || '自己的書', g: 12, y: 'u3' })}</div></div>`
     : html`<div class="band"><div class="in" style="max-width:860px"><h1>貼文讀解</h1><p style="margin-top:10px">村上春樹、東野圭吾這些作品仍有版權，不能放進來。但你自己買的電子書、網上試讀、新聞，都可以貼在這裏：立刻變成直排、有注音、點字查中英韓解釋的課文。內容只存在你自己的私人空間。</p>
-    <label for="pti">題目（可以不填）</label><input type="text" id="pti" lang="ja" value="${pt.title}" data-input="ptitle" style="margin-bottom:12px"><label for="ptx">日文段落</label><textarea id="ptx" lang="ja" rows="10" data-input="ptext" placeholder="ここに本文を貼り付けてください。">${pt.text}</textarea><div class="row" style="margin-top:10px"><button class="pri" data-act="paste-go" ${raw(pstep ? 'disabled' : '')}>注音並閱讀</button><span class="note" id="pst">${pstep || '第一次使用要下載約 6MB 的分詞詞典。一次最多 20,000 字。'}</span></div>
-    ${mine().length ? html`<h2 style="margin-top:30px">書摘</h2>${mine().map(([id, n]) => html`<div class="unit"><button class="quiet t" style="justify-content:flex-start;padding:0;color:inherit" lang="ja" data-act="paste-open" data-arg="${id}">${n.title}</button><span class="a" lang="ja">${n.text.slice(0, 50)}</span><span class="st"><button class="quiet" data-act="paste-del" data-arg="${id}">刪除</button></span></div>`)}` : ''}</div></div>`,
+    <label for="pti">題目（可以不填）</label><input type="text" id="pti" lang="ja" value="${pt.title}" data-input="ptitle" style="margin-bottom:12px"><label for="ptx">日文段落</label><textarea id="ptx" lang="ja" rows="10" data-input="ptext" placeholder="ここに本文を貼り付けてください。">${pt.text}</textarea><div class="row" style="margin-top:10px"><button class="pri" data-act="paste-go" ${raw(pstep ? 'disabled' : '')}>注音並閱讀</button><span class="note" id="pst">${pstep || '第一次使用要下載約 6MB 的分詞詞典。一次最多 20,000 字。'}</span></div>${cloud.in ? html`<p style="margin-top:12px">手上是紙本，就<a href="#photo-book">影書頁</a>，字會自動認出來。</p>` : ''}
+    ${mine().length ? html`<h2 style="margin-top:30px">書摘</h2>${mine().map(([id, n]) => html`<div class="unit">${cloud.in && n.book ? html`<a class="t" lang="ja" href="#photo-n-${id}">${n.title}</a>` : html`<button class="quiet t" style="justify-content:flex-start;padding:0;color:inherit" lang="ja" data-act="paste-open" data-arg="${id}">${n.title}</button>`}<span class="a" lang="ja">${n.text.slice(0, 50)}</span><span class="st"><button class="quiet" data-act="paste-del" data-arg="${id}">刪除</button></span></div>`)}` : ''}</div></div>`,
 };
 const mine = () => Object.entries(store.notes).filter(([k]) => k.startsWith('paste-')).sort((a, b) => b[1].at - a[1].at);
-/** 活用形的讀音 → 辭書形的讀音：拭え（ぬぐえ）→ ぬぐえる */
-const baseR = ({ s, r, b }) => { if (!r) return hasKanji(b) ? '' : toHira(b); if (s === b) return r; let i = 0; while (i < s.length && s[i] === b[i]) i++; return hasKanji(s.slice(i) + b.slice(i)) ? '' : r.slice(0, r.length - (s.length - i)) + b.slice(i); };
 async function parse() {
-  const st = s => { pstep = s; const e = $('#pst'); if (e) e.textContent = s; }; st('準備中'); const text = pt.text.slice(0, 20000).replace(/\r/g, '');
-  try { const v = {}, ids = new Map(); let n = 0; const p = []; for (const line of text.split('\n')) { if (!line.trim()) { p.push(0); continue; } const toks = await tokenize(line, st); p.push(['', 0, toks.map(t => { if (!/[ぁ-ヿ一-龯々]/.test(t.s) || 'psx'.includes(t.p) && !hasKanji(t.s)) return t.s; const rd = baseR(t), key = t.b + '|' + rd; if (!ids.has(key)) { ids.set(key, ++n); v[n] = [t.b, rd, '', '', '', '', -1]; } return [ali(t.s, t.r), ids.get(key)]; })]); } pd = { p, v }; }
-  catch { toast('分詞詞典載入不到，檢查網絡後再試'); } pstep = ''; paste.draw();
+  const st = s => { pstep = s; const e = $('#pst'); if (e) e.textContent = s; }; st('準備中');
+  try { pd = await (await import('./furi.js')).annotate((pt.ruby || pt.text).slice(0, 24000), st); } catch { toast('分詞詞典載入不到，檢查網絡後再試'); } pstep = ''; paste.draw();
 }
 // —— 課程計劃 ——
 let per = 40;
@@ -74,15 +68,17 @@ export const prefs = {
     ${row(['newKanji', '每天新漢字'], sel('newKanji', [0, 3, 5, 10, 20, 40].map(n => [n, n + ' 個']), p.newKanji))}
     ${row(['newWords', '每天新生詞'], sel('newWords', [0, 5, 8, 15, 30].map(n => [n, n + ' 個']), p.newWords))}
     ${row(['zh', '中文字體'], sel('zh', [['hk', '繁體'], ['cn', '简体']], p.zh))}
-    ${row(['voice', '朗讀聲音'], sel('voice', [['auto', '自動'], ...(V.system.length ? [['system', '裝置的日文語音']] : []), ...(V.claude ? [['claude', V.by + ' 的聲音（AI 語音）']] : [])], p.voice), V.claude && V.by !== 'Claude' ? '自動：課文用 AI 語音，單詞用裝置的聲音。AI 語音不是真人，讀音以課文注音和字典為準。' : V.system.length || V.claude ? '' : '這裏暫時沒有可用的日文語音。')}
+    ${row(['voice', '朗讀聲音'], sel('voice', [['auto', '自動'], ...(V.system.length ? [['system', '裝置的日文語音']] : []), ...(V.claude ? [['claude', V.by + ' 的聲音（AI 語音）']] : [])], p.voice), V.claude && V.by !== 'Claude' ? html`自動：課文用 AI 語音，單詞用裝置的聲音。AI 語音不是真人，讀音以課文注音和字典為準。<a href="#narrate">選哪一把聲音、看已下載的</a>` : V.system.length || V.claude ? '' : '這裏暫時沒有可用的日文語音。')}
     ${row(['rate', '朗讀速度'], sel('rate', [[0.7, '慢（小學音讀）'], [0.9, '稍慢'], [1, '正常'], [1.2, '快']], p.rate))}
     <div class="q"><b>學習記錄</b><p class="note">${store.sync === 'ok' ? '已存到你的私人空間，換裝置也會接上。' : store.sync === 'busy' ? '正在儲存。' : store.why || '暫時存在這部裝置。'}</p><div class="row">${window.claude ? '' : html`<button data-act="backup-file">下載備份檔</button>`}<button data-act="backup">複製備份</button><button data-act="restore">由備份還原</button><button data-act="wipe">清空溫習進度</button></div><div id="bk"></div></div>${accountRow()}</div></div>`;
   },
 };
+/** 設定頁底部的一段：訪客只見到一行連結；claude.ai 內甚麼都沒有 */
+const accountRow = () => !cloud.allowed ? '' : cloud.in ? html`<div class="q"><b>AI 老師</b><p class="note">已登入。批改、上課、朗讀和同步都經你自己的後端。功能有問題，可以逐項測試。</p><div class="row"><a class="btn" href="#security">登入與安全</a><a class="btn" href="#aitest">自我測試</a><button data-act="sec-out">登出</button></div><p class="note" style="margin-top:8px">登出後，學習記錄仍留在這個瀏覽器。共用的電腦請到「登入與安全」選「登出並清走本機記錄」。</p></div>` : html`<p class="note owner"><a href="#login">擁有者登入</a></p>`;
 export const toolActs = {
   sq: a => { if (quiz.a) return; quiz.a = a; quiz.n++; if (a === quiz.k.on[0]) quiz.ok++; put($('#sq'), html`${sq()}`); }, 'sq-next': () => { ask(); put($('#sq'), html`${sq()}`); },
   'paste-go': () => { if (!pt.text.trim()) { toast('先貼上一段日文'); return; } parse(); }, 'paste-back': () => { hush(); pd = null; paste.draw(); },
-  'paste-save': () => { const ok = saveItem('notes', pt.id ||= 'paste-' + uid(), { title: pt.title || pt.text.trim().slice(0, 16), text: pt.text.slice(0, 20000), at: Date.now() }); toast(ok ? '已存入書摘' : '太長，只存在這部裝置'); },
+  'paste-save': () => { const ok = saveItem('notes', pt.id ||= 'paste-' + uid(), { ...store.notes[pt.id], title: pt.title || pt.text.trim().slice(0, 16), text: pt.text.slice(0, 20000), at: Date.now() }); toast(ok ? '已存入書摘' : '太長，只存在這部裝置'); },
   'paste-open': a => { pt = { ...store.notes[a], id: a }; parse(); }, 'paste-del': a => { dropItem('notes', a); paste.draw(); },
   pace: a => { per = +a; project.draw(); },
   backup: async () => { const s = exportAll(); try { await navigator.clipboard.writeText(s); toast('備份已複製，貼到記事簿保存'); } catch { put($('#bk'), html`<textarea rows="4" readonly>${s}</textarea>`); } },
@@ -92,6 +88,6 @@ export const toolActs = {
   wipe: () => put($('#bk'), html`<p style="margin-top:10px">漢字和生詞的溫習進度會全部歸零，課文進度、成績和作文保留。</p><button class="pri" data-act="wipe-go">確定清空</button>`),
   'wipe-go': () => { resetProgress(); put($('#bk'), ''); toast('溫習進度已清空'); },
 };
-export const toolInput = { soundw: v => { sw = v; put($('#swr'), html`${split()}`); }, ptitle: v => { pt.title = v; }, ptext: v => { pt.text = v; pt.id = undefined; } };
+export const toolInput = { soundw: v => { sw = v; put($('#swr'), html`${split()}`); }, ptitle: v => { pt.title = v; }, ptext: v => { pt.text = v; pt.id = pt.ruby = undefined; } };
 const bring = t => { try { toast(`已還原 ${importAll(t)} 項`); put($('#bk'), ''); } catch { toast('這不是本 app 的備份'); } };
 export const toolChange = { bkfile: async (v, a, el) => { const f = el.files?.[0]; if (f) bring(await f.text()); }, pref: (v, a) => { const num = ['newKanji', 'newWords', 'rate']; setPrefs({ [a]: num.includes(a) ? +v : a === 'words' ? !!v : a === 'name' ? v.trim() : v }); toast('已更新'); } };
