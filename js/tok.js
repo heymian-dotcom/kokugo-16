@@ -3,6 +3,7 @@ const KANJI = /[一-龯々〆仝㐀-䶵]/;
 const cls = c => KANJI.test(c) ? 'KANJI' : /[ぁ-ゖ]/.test(c) ? 'HIRAGANA' : /[ァ-ヺー]/.test(c) ? 'KATAKANA' : /[0-9０-９]/.test(c) ? 'NUMERIC' : /[A-Za-zＡ-Ｚａ-ｚ]/.test(c) ? 'ALPHA' : /\s/.test(c) ? 'SPACE' : /[!-~、。「」『』（）…―ー・？！〜～]/.test(c) ? 'SYMBOL' : 'DEFAULT';
 async function gunzip(b64) {
   const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  if (typeof DecompressionStream === 'undefined') { const o = (await import('./gunzip.js')).gunzipSync(u); return o.buffer.slice(o.byteOffset, o.byteOffset + o.byteLength); } // Safari 16.3 或以前
   return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 let ready = null;
@@ -41,7 +42,7 @@ function sentence(T, s) {
 }
 export async function tokenize(text, onStep) {
   const T = await loadTok(onStep), o = [];
-  for (const part of text.split(/(?<=[。！？!?\n])/)) if (part) o.push(...(part.trim() ? counters(sentence(T, part)) : [{ s: part, r: '', b: part, p: 's' }]));
+  for (const part of text.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/g) || []) if (part) o.push(...(part.trim() ? counters(sentence(T, part)) : [{ s: part, r: '', b: part, p: 's' }]));
   return o;
 }
 

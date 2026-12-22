@@ -40,7 +40,7 @@ export function body(d, { id, part = 0, title = '', g = 7, y = 'j1', words = [] 
     if (p[0] === 't') return `<div class="fig"><table><thead><tr>${p[3].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${p[4].map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     if (p[0] === 'i') return `<div class="fig"><img src="${esc(p[3])}" alt="${esc(p[4])}"></div>`;
     p[2].forEach((t, ti) => {
-      if (typeof t === 'string') { for (const c of t.split(/(?<=[。！？」）])(?![。！？」）])/)) { s += `<span class="s" data-l="${line}">${rb(c, g)}</span>`; if (/[。！？]」?）?$/.test(c)) line++; } }
+      if (typeof t === 'string') { for (const c of (t.match(/[^。！？」）]*[。！？」）]+|[^。！？」）]+$/g) || [t])) { s += `<span class="s" data-l="${line}">${rb(c, g)}</span>`; if (/[。！？]」?）?$/.test(c)) line++; } }
       else { const v = d.v[t[1]], hot = v && (W.has(v[0]) || W.has(plainOf(t[0]))); s += `<span class="t${hot ? ' w' : ''}" data-l="${line}" data-p="${pi}" data-t="${ti}">${rb(t[0], g)}</span>`; }
     }); line++;
     return `<p class="${p[0] === 'h' ? 'h' : ''}" ${p[1] ? `style="padding-inline-start:${Math.min(p[1], 6)}em"` : ''}>${s}</p>`;

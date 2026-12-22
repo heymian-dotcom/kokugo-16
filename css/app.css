@@ -1,13 +1,15 @@
 /* 顏色取自日本課室：黑板綠、粉筆白、粉筆黃、老師的赤ペン、書包紅 */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0f1412);--ink:light-dark(#1b211e,#e9ede8);--dim:light-dark(#5b6660,#a3aea8);--line:light-dark(#d7ddd8,#2c3531);--soft:light-dark(#f1f5f1,#18201c);
---board:light-dark(#1f4b3d,#17392e);--board2:light-dark(#183c31,#122d24);--chalk:#f5f3e9;--yellow:#ffe27a;--pink:#ffb3ad;--wood:light-dark(#c99a63,#8a663d);--wood2:light-dark(#a97a45,#664a2b);
---red:light-dark(#d4281f,#ff6f62);--redbg:light-dark(#d4281f,#b8291f);--green:light-dark(#1f6a52,#7fd0b0);--grid:light-dark(#e6b8a8,#5b3f36);--mark:light-dark(#fff1a8,#5b4f12);
---jp:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;--kyo:"YuKyokasho Yoko","YuKyokasho","UD Digi Kyokasho N-R","Klee One","Hiragino Maru Gothic ProN",serif;--zh:"PingFang HK","PingFang TC","Noto Sans HK","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+--bg:#ffffff;--ink:#1b211e;--dim:#5b6660;--line:#d7ddd8;--soft:#f1f5f1;
+--board:#1f4b3d;--board2:#183c31;--chalk:#f5f3e9;--yellow:#ffe27a;--pink:#ffb3ad;--wood:#c99a63;--wood2:#a97a45;
+--red:#d4281f;--redbg:#d4281f;--green:#1f6a52;--grid:#e6b8a8;--mark:#fff1a8;
+--jp:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;--kyo:"YuKyokasho Yoko","YuKyokasho","UD Digi Kyokasho N-R","Klee One","Hiragino Maru Gothic ProN",serif;--zh:"PingFang HK","PingFang TC","Noto Sans HK","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+--x1:#fdeceb;--x2:#fdeceb}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1412;--ink:#e9ede8;--dim:#a3aea8;--line:#2c3531;--soft:#18201c;--board:#17392e;--board2:#122d24;--wood:#8a663d;--wood2:#664a2b;--red:#ff6f62;--redbg:#b8291f;--green:#7fd0b0;--grid:#5b3f36;--mark:#5b4f12;--x1:#3a1a17;--x2:#4a201c}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#0f1412;--ink:#e9ede8;--dim:#a3aea8;--line:#2c3531;--soft:#18201c;--board:#17392e;--board2:#122d24;--wood:#8a663d;--wood2:#664a2b;--red:#ff6f62;--redbg:#b8291f;--green:#7fd0b0;--grid:#5b3f36;--mark:#5b4f12;--x1:#3a1a17;--x2:#4a201c}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--zh);overflow-x:clip;padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--zh);overflow-x:hidden;overflow-x:clip;padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 [lang=ja]{font-family:var(--jp)}.kyo,.kyo [lang=ja],[lang=ja].kyo{font-family:var(--kyo)}
 h1,h2,h3{line-height:1.25;margin:0;text-wrap:balance}h1{font-size:clamp(28px,5vw,42px)}h2{font-size:clamp(21px,3vw,27px);margin-bottom:12px}h3{font-size:18px}
 p{margin:0 0 10px}a{color:var(--green)}img,svg{max-width:100%}small{font-size:13px}
@@ -102,7 +104,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{border:1px solid 
 .kan{font:500 21px/2 "Noto Serif TC","Songti TC",var(--jp);letter-spacing:.08em}
 
 /* 詞語卡 */
-dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;max-height:none}
+dialog:not([open]){display:none}dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;max-height:none}
 #sheet{z-index:40;position:fixed;inset:auto 0 0 0;margin:0 auto;width:min(100%,680px);max-height:74vh;overflow:auto;border-radius:16px 16px 0 0;border:1px solid var(--line);box-shadow:0 -8px 40px #0005;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 #sheet::backdrop{background:#0000}
 @media(min-width:1100px){#sheet.left{inset:76px auto auto 18px!important}#sheet{inset:76px 18px auto auto;margin:0;max-height:calc(100vh - 100px);width:390px;border-radius:14px;border:1px solid var(--line);box-shadow:0 12px 40px #0003}}
@@ -118,7 +120,7 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;m
 .pt{display:grid;grid-template-columns:1fr 104px;border:1.5px solid var(--ink);margin-bottom:20px}.pt>*{padding:10px 14px}.pt .sc{border-left:1.5px solid var(--ink);text-align:center;font-size:13px}.pt .sc b{display:block;font:600 40px/1.1 "Klee One",var(--kyo);color:var(--red);min-height:44px}
 .q{padding:16px 0;border-top:1px solid var(--line);position:relative}.q .n{font-weight:700;margin-right:8px}.q>label{display:block;margin-bottom:6px}.q .qq{font-size:17px;line-height:1.8;font-weight:600}.q .p{color:var(--dim);font-size:13px;white-space:nowrap;font-weight:400}
 .op{display:flex;gap:10px;width:100%;justify-content:flex-start;text-align:start;margin-top:8px;font-weight:400;line-height:1.6}.op[aria-pressed=true]{border-color:var(--ink);background:var(--soft);font-weight:600}.op .ab{flex:none;width:1.6em;height:1.6em;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;font-size:14px}
-.op.good{border-color:var(--red);background:light-dark(#fdeceb,#3a1a17)}.op.bad{text-decoration:line-through;color:var(--dim)}
+.op.good{border-color:var(--red);background:var(--x1)}.op.bad{text-decoration:line-through;color:var(--dim)}
 .maru{position:absolute;left:-10px;top:6px;font:600 46px/1 "Klee One",var(--kyo);color:var(--red);opacity:.85;pointer-events:none}
 .ans{background:var(--soft);padding:12px 14px;border-radius:8px;margin-top:10px;font-size:15px}.ans p:last-child{margin:0}
 .psg{border:1px solid var(--line);padding:14px 18px;margin:12px 0 18px}
@@ -142,6 +144,6 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--bg);max-width:none;m
 .chat{display:grid;gap:10px}.chat div{padding:10px 14px;border-radius:12px;max-width:88%;white-space:pre-wrap}.chat .me{background:var(--soft);justify-self:end}.chat .cl{border:1px solid var(--line)}
 .review{max-width:620px;margin:auto;text-align:center}.review .front{padding:34px 0 18px}.review .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.review .btns button{flex-direction:column;gap:0;padding:8px 4px}.review .btns small{color:var(--dim)}
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;gap:8px}details>summary::before{content:"＋";color:var(--red)}details[open]>summary::before{content:"－"}
-body:not(.has-ai) .ai{display:none}body:not(.has-voice) .vo{display:none}body:not(.has-mic) .mic{display:none}.ng{background:light-dark(#fdeceb,#4a201c);text-decoration:underline wavy var(--red) 1.5px}
+body:not(.has-ai) .ai{display:none}body:not(.has-voice) .vo{display:none}body:not(.has-mic) .mic{display:none}.ng{background:var(--x2);text-decoration:underline wavy var(--red) 1.5px}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.stroke{stroke-dasharray:var(--l);animation:dr var(--d) linear var(--w) both}@keyframes dr{from{stroke-dashoffset:var(--l)}to{stroke-dashoffset:0}}}

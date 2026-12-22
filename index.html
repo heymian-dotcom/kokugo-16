@@ -34,7 +34,10 @@
 <div id="live" class="sr" aria-live="polite"></div>
 <script type="module" src="js/app.js"></script>
 <script>
-addEventListener('error', e => { const b = document.getElementById('boot'); if (b && (e.target?.tagName === 'SCRIPT' || e.filename)) b.textContent = '打不開，請重新整理一次。'; }, true);
+addEventListener('error', function (e) {
+  var b = document.getElementById('boot'); if (!b || !(e.filename || (e.target && e.target.tagName === 'SCRIPT'))) return;
+  b.className = ''; b.textContent = '打不開，請重新整理一次。如果仍然不行，把這一頁截圖回報：' + (e.message || '有檔案載入不到') + '（' + (e.filename || '').split('/').pop() + (e.lineno ? ':' + e.lineno : '') + '；' + (navigator.userAgent.match(/(iPhone OS|CPU OS|Android|Version)[ \/][\d_.]+/g) || []).join(' ') + '）';
+}, true);
 </script>
 </body>
 </html>

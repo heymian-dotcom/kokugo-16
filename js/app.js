@@ -1,3 +1,4 @@
+import './old.js';
 import { $, $$, html, put, toast, hideToast } from './dom.js';
 import { loadLocal, connect, onChange, store, flushNow } from './store.js';
 import { openBook, load, live, go, book } from './live.js';
