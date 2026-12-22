@@ -39,11 +39,11 @@ const loginView = {
   render() {
     if (!cloud.allowed) return page('擁有者登入', elsewhere);
     if (cloud.in) return page('已經登入', html`<div class="row" style="margin-top:14px"><a class="btn pri" href="#room">回到教室</a><a class="btn" href="#security">登入與安全</a></div>`);
-    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請用部署程式最後印出的設定連結打開這個網站，建立 passkey 和密碼。</p>`);
+    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請用部署程式最後印出的設定連結打開這個網站，建立 passkey 和密碼。</p><p><a href="guide.html#s3">看教程這一步</a></p>`);
     return page('擁有者登入', html`<p class="dim" style="margin-top:10px">AI 老師和跨裝置同步只給這個網站的擁有者使用。訪客不用登入，課文、字典、測驗全部照常。</p>
       <form data-submit="login">${who}${field('password', '密碼', 'current-password')}${yours()}<button class="pri wide" id="login-go">登入</button><p id="login-msg" class="note" role="status" data-wait="1">正在連接後端</p></form>
       <p class="note">按下後會先用 Face ID、指紋或裝置密碼確認 passkey，再核對密碼。</p>
-      <details><summary>這部裝置沒有 passkey？</summary>${other}</details>`);
+      <details><summary>這部裝置沒有 passkey？</summary>${other}</details><p class="note" style="margin-top:14px">還未安裝 AI 老師？看<a href="guide.html">安裝教程</a>。</p>`);
   },
   mount() {
     if (!cloud.allowed || cloud.in || state) return;

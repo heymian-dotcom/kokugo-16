@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<title>接上 OpenAI 金鑰　國語十六年</title>
+<meta name="description" content="國語十六年 AI 老師的安裝教程：取得 OpenAI 金鑰、在 Google Cloud Shell 安裝、設定 passkey 和密碼、自我測試。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f4a3d">
+<link rel="icon" href="img/icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Shippori+Mincho:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/guide.css">
+</head>
+<body class="g">
+<header class="bar"><a class="brand" href="index.html">國語十六年</a><span class="sync" id="done" role="status"></span></header>
+<main>
+<div class="kb g-top"><div class="in">
+  <h1>接上 OpenAI 金鑰</h1>
+  <p>跟着做五步，AI 老師就可以上課，只需做一次。第 1 至 3 步約 30 分鐘，要一次過做完；第 4、5 步可以改日再做。</p>
+  <ol class="g-toc">
+    <li><a href="#s1">在 OpenAI 取得金鑰</a><span>電腦，10 分鐘</span></li>
+    <li><a href="#s2">在 Google 安裝，貼上金鑰</a><span>電腦，10 至 15 分鐘</span></li>
+    <li><a href="#s3">建立 passkey 和密碼</a><span>手機，3 分鐘</span></li>
+    <li><a href="#s4">自我測試</a><span>手機，4 分鐘</span></li>
+    <li><a href="#s5">在電腦登入</a><span>電腦，2 分鐘</span></li>
+  </ol>
+</div></div>
+
+<div class="band"><div class="in g-in">
+
+<section class="g-key">
+  <h2>金鑰只貼一次，等畫面問你才貼</h2>
+  <ol class="g-flow"><li><b>OpenAI</b>建立金鑰，視窗留着不關</li><li class="on"><b>黑色畫面</b>見到「OpenAI 金鑰（不會顯示）：」才貼</li><li><b>你的 Google 專案</b>鎖起來保管</li></ol>
+  <p>網頁、手機、GitHub 和任何對話都不需要金鑰。有人問你要金鑰，包括替你寫這個網站的 Claude，都不要給。</p>
+</section>
+
+<section id="s0">
+  <h2>開始之前</h2>
+  <ul class="g-list">
+    <li><b>一部自己的電腦</b>，用來做第 1、2 步。不要用公司電腦或公司網絡，它們可能擋住 Google 的黑色畫面。<br>正在用手機看？在電腦的 Chrome 或 Edge 打開 <code>heymian-dotcom.github.io/kokugo-16/guide.html</code>。</li>
+    <li><b>你平時用的手機</b>，用來做第 3、4 步。iPhone 要 iOS 16 或以上。教程一直開在電腦上看，手機只用來操作。</li>
+    <li><b>Google 帳戶</b>，要是專案編號 <code>280226917634</code> 的擁有者，即是「日本語日和」（hiyori）用的那個專案。程式會自動找到它，不用抄編號。</li>
+    <li><b>信用卡</b>，用來在 OpenAI 加值。</li>
+  </ul>
+  <div class="g-warn"><h3>先決定：使用地區</h3><p>OpenAI 的<a href="https://developers.openai.com/api/docs/supported-countries" target="_blank" rel="noopener">支援地區名單</a>有日本、台灣、新加坡，目前沒有香港。官方說明：在名單以外的地方使用，帳戶可能被封鎖或暫停。接受這個風險才繼續，加值前先想清楚，因為已買的額度通常不能退款。</p></div>
+</section>
+
+<section id="s1" class="g-step">
+  <h2><i>1</i>在 OpenAI 取得金鑰</h2>
+  <h3>1-1　登入 OpenAI 的 API 後台</h3>
+  <p>打開 <a href="https://platform.openai.com/" target="_blank" rel="noopener">platform.openai.com</a>，用你的 OpenAI 帳戶登入。這個後台和 ChatGPT 是分開的，ChatGPT Plus 的月費不包括 API。</p>
+  <p>第一次登入，可能要填機構名稱（填自己的名字就可以）和驗證電話。如果它提議即時建立 API key，先跳過，到 1-5 才建立。</p>
+
+  <h3>1-2　加值</h3>
+  <p>打開<a href="https://platform.openai.com/settings/organization/billing" target="_blank" rel="noopener">帳單頁（Billing）</a>。已經有餘額就跳過這一步。</p>
+  <ol>
+    <li>按 <kbd>Add payment details</kbd>，填信用卡資料。</li>
+    <li>選加值金額。最少 5 美元，預設 10 美元。自我測試約用 0.3 美元，10 美元足夠先試清楚。額度一年後到期，不要一次加太多。</li>
+    <li><kbd>Use auto-reload</kbd> <b>預設是開着的</b>，餘額低了會自動扣款。第一次用，建議先關掉：餘額用完 AI 就會停，不會再扣錢。以後可以再打開。</li>
+    <li>確認付款。餘額要幾分鐘才更新，不用等，繼續做 1-3。</li>
+  </ol>
+
+  <h3>1-3　建立一個專用的專案</h3>
+  <p>這樣用量不會和你其他 app 混在一起。</p>
+  <ol>
+    <li>按頁面頂部的專案名稱（通常寫着 Default project），選 <kbd>Create project</kbd>。</li>
+    <li>名稱填 <code class="cp">kokugo-16</code>，其他保留預設，按 <kbd>Create</kbd>。</li>
+  </ol>
+
+  <details class="g-more"><summary>1-4　（可選）替整個專案設每月硬上限</summary><p>在 <a href="https://platform.openai.com/settings/organization" target="_blank" rel="noopener">Settings</a> 選 kokugo-16 專案，打開 <kbd>Limits</kbd>，按 <kbd>Edit spend limit</kbd>，填美元金額，<b>打開 Enforce a hard limit</b>，再按 <kbd>Save</kbd>。沒有打開那個開關，它只會提醒，不會停。</p></details>
+
+  <h3>1-5　建立金鑰</h3>
+  <p>打開 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">API keys</a>，先看清楚頂部的專案是 kokugo-16，再按 <kbd>+ Create new secret key</kbd>，這樣填：</p>
+  <div class="scroll"><table class="g-form"><tbody>
+    <tr><th>Owned by</th><td>有這一欄就選 You</td></tr>
+    <tr><th>Name</th><td><code>kokugo-16</code></td></tr>
+    <tr><th>Project</th><td>kokugo-16</td></tr>
+    <tr><th>Permissions</th><td><b>All</b>（預設就是這個）</td></tr>
+    <tr><th>Monthly spend limit</th><td>有這一欄就選 Set hard limit，填每月最多願意付的金額。<b>單位是美元</b>，200 美元約等於 1,560 港元。沒有這一欄就用 1-4。</td></tr>
+  </tbody></table></div>
+  <p>按建立後，會彈出一個小視窗，裏面有一條 <code>sk-</code> 開頭的長字串。<b>先不要複製，也不要關掉它。</b>讓它開着，直接做第 2 步，到 2-4 才回來複製。</p>
+  <div class="g-warn"><h3>它只會顯示這一次</h3><p>視窗關了就看不到。不要存在記事、WhatsApp 或截圖。萬一關了也不要緊：刪掉那一條，再建立一條新的，不收費。</p></div>
+  <label class="g-ok"><input type="checkbox" data-k="1"><span>看到 sk- 開頭的金鑰，那個小視窗還開着</span></label>
+</section>
+
+<section id="s2" class="g-step">
+  <h2><i>2</i>在 Google 安裝，貼上金鑰</h2>
+  <h3>2-1　打開黑色畫面（Cloud Shell）</h3>
+  <p>在電腦另開一個分頁，打開 <a href="https://shell.cloud.google.com/?show=terminal" target="_blank" rel="noopener">Google Cloud Shell</a>。它在瀏覽器裏運行，不用下載任何東西。用平時的視窗，不要用無痕視窗。</p>
+  <ol>
+    <li>看右上角，確認是擁有 hiyori 專案的那個 Google 帳戶。</li>
+    <li>第一次打開可能要按「繼續」或同意條款，再等一兩分鐘。</li>
+    <li>最後一行以 <code>$</code> 結尾（前面有一串英文和你的帳戶名稱），就可以輸入。</li>
+  </ol>
+
+  <h3>2-2　貼上這一行，按 Enter</h3>
+  <div class="g-cmd"><pre id="cmd">d=$(mktemp -d) &amp;&amp; git clone -q --depth 1 --filter=blob:none --sparse https://github.com/heymian-dotcom/kokugo-16 "$d" &amp;&amp; git -C "$d" sparse-checkout set server &amp;&amp; python3 "$d/server/setup.py"</pre><button class="pri" data-copy="cmd">複製指令</button></div>
+  <ol>
+    <li>按上面的「複製指令」。</li>
+    <li>在黑色畫面按一下，再按 <kbd>Ctrl</kbd>＋<kbd>V</kbd>（Mac 是 <kbd>⌘</kbd>＋<kbd>V</kbd>）。瀏覽器問可否讀取剪貼簿，就按「允許」。</li>
+    <li>看到指令出現在 <code>$</code> 後面，按 <kbd>Enter</kbd>。</li>
+    <li>彈出「授權 Cloud Shell」（Authorize Cloud Shell），就按「授權」（Authorize）。</li>
+  </ol>
+  <p>約一分鐘內會看到 2-3 的畫面，中間沒有動靜是正常的。</p>
+
+  <h3>2-3　核對，輸入 y</h3>
+  <p>你會看到類似這樣的畫面：</p>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">國語十六年　AI 老師後端
+
+專案：<u>你的專案名稱</u>（編號 280226917634）
+帳單：已連結
+
+這個程式會在 Google Cloud 專案……（東京）建立：
+  ・Cloud Run 服務 kokugo-ai　　AI 老師的後端
+  ・……
+輸入 y 繼續，其他鍵離開 &gt; <b>y</b></pre>
+  <ol>
+    <li>先把輸入法轉為英文。</li>
+    <li>看上面的編號，是 <code>280226917634</code> 才輸入 <kbd>y</kbd>，再按 <kbd>Enter</kbd>。</li>
+    <li>等一至兩分鐘，畫面寫着「啟用需要的 Google Cloud 服務」。<b>這時不要貼任何東西。</b></li>
+  </ol>
+  <p><b>編號不同，或者畫面叫你從名單選一個專案：</b>不要選，直接按 <kbd>Enter</kbd> 離開。這是登入了另一個 Google 帳戶，切換之後由 2-1 再做。</p>
+
+  <h3>2-4　貼上金鑰</h3>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">請貼上 OpenAI 金鑰（sk- 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。
+OpenAI 金鑰（不會顯示）：<b class="cur"> </b></pre>
+  <p>最後一行是「OpenAI 金鑰（不會顯示）：」，才做以下三件事：</p>
+  <ol>
+    <li>回到 OpenAI 的分頁，在那個小視窗按 <kbd>Copy</kbd>。</li>
+    <li>回到黑色畫面，貼上<b>一次</b>。畫面不會有任何反應，連星號都沒有，這是正常的。</li>
+    <li>按 <kbd>Enter</kbd>。</li>
+  </ol>
+  <p>貼對了會看到：</p>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">向 OpenAI 核對金鑰（不收費）
+    金鑰有效（這一步查不到帳戶餘額）
+    教學和批改：可用
+    朗讀：可用
+    聽寫：可用
+    即時語音課：可用
+    圖像：可用
+金鑰已存入 Secret Manager。之後約 5 至 10 分鐘不用再輸入，請讓這個畫面開着。</pre>
+  <p>到這裏，金鑰已經入好。隨便複製這一頁的一個字，蓋過剪貼簿裏的金鑰，再關掉 OpenAI 的分頁。</p>
+
+  <h3>2-5　等 5 至 10 分鐘</h3>
+  <p>不用輸入任何東西。畫面每半分鐘會寫「仍在進行」，就是正常。不要關分頁，也不要讓電腦睡眠。等的時候可以先在手機做 3-1。</p>
+  <p>完成時會看到 QR code：</p>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">最後一步：設定登入方法
+用你日常使用的手機掃描 QR code，或者打開以下連結。
+連結 1 小時內有效，只可用一次，請不要轉發。
+
+    <span class="g-qr">QR code</span>
+
+https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
+  <div class="g-warn"><h3>不要在電腦按那條連結</h3><p>要用手機掃描，passkey 才會建立在手機。只見連結、沒有 QR code，就把瀏覽器視窗拉到最大，重新貼上 2-2 的指令，出現選單時輸入 <kbd>1</kbd>。</p></div>
+  <p>如果最後一行變回 <code>$</code>，但上面沒有 QR code，就是未完成。讀一讀它上面的中文說明，再看<a href="#fix">出了問題</a>。</p>
+  <label class="g-ok"><input type="checkbox" data-k="2"><span>看到 QR code</span></label>
+</section>
+
+<section id="s3" class="g-step">
+  <h2><i>3</i>用手機建立 passkey 和密碼</h2>
+  <p>以後登入兩樣都要：Face ID 確認 passkey，再核對密碼。</p>
+  <div class="g-two"><div>
+    <h3>3-1　iPhone 先檢查鑰匙圈</h3>
+    <p>「設定」→ 最上面你的名字 → iCloud →「密碼與鑰匙圈」，要是開着的。iOS 18 或以上叫「密碼」。沒有開，就建立不到 passkey。</p>
+    <h3>3-2　掃描 QR code</h3>
+    <p>用相機對準電腦上的 QR code，按彈出的連結，用 <b>Safari</b> 打開。</p>
+    <h3>3-3　設定密碼</h3>
+    <p>先把密碼寫在紙上，再輸入兩次。至少 12 個字元，用四五個不相關的<b>英文或羅馬字</b>詞連起來。不要用公司或其他網站的密碼。</p>
+    <p>iPhone 彈出「使用強密碼」時，選擇自己輸入，因為第 5 步要在電腦打這個密碼。</p>
+    <h3>3-4　按紅色按鈕</h3>
+    <p>按「建立 passkey 並完成設定」。iPhone 問是否儲存 passkey，就按「繼續」，用 Face ID 確認。</p>
+    <h3>3-5　收好那張紙</h3>
+    <p>這個密碼找不回來。萬一忘記，可以在黑色畫面重新設定，學習記錄會保留。</p>
+  </div><div class="g-pics"><figure><img src="img/guide/setup.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定擁有者，兩個密碼欄，三項要求都有剔號，下面是裝置名稱和紅色按鈕"><figcaption>三項要求都有剔號才可以繼續</figcaption></figure><figure><img src="img/guide/done.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定完成，提示現在就記低密碼"><figcaption>看到這一頁就成功了</figcaption></figure></div></div>
+  <label class="g-ok"><input type="checkbox" data-k="3"><span>看到「設定完成」，密碼已記低</span></label>
+</section>
+
+<section id="s4" class="g-step">
+  <h2><i>4</i>自我測試</h2>
+  <p>它會用真的 OpenAI 把每個功能試一次，合共約 0.3 美元。</p>
+  <div class="g-two"><div>
+    <ol>
+      <li>繼續用手機上剛才那個網頁。按「已記低，開始使用」，再按網頁<b>右上角</b>的「設定」（不是 iPhone 的設定），拉到最底「AI 老師」，按「自我測試」。</li>
+      <li>按「開始測試」，等兩至四分鐘。讓螢幕亮着，不要切去其他 app。</li>
+      <li>「朗讀（主要）」和「朗讀（後備）」各有三句日文。逐句按「播放」，每組聽完選一次「讀得對」或「有讀錯」。</li>
+      <li>拉到最底，逐項按「錄五秒」「試十秒」「試十秒」。iPhone 問可否使用咪高峰和相機，就按「允許」。<b>錄音時要講一兩句日文</b>，不出聲會當作失敗。</li>
+      <li>按「複製報告」，貼回替你寫這個網站的 Claude 對話。報告沒有金鑰、密碼，也沒有你說過的話。</li>
+    </ol>
+    <p>每項旁邊有圈就是成功，有交叉就會寫明原因和怎樣處理。有一兩項失敗不影響其他功能。</p>
+  </div><div class="g-pics"><figure><img src="img/guide/prefs.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定頁最底的 AI 老師一段，有登入與安全、自我測試、登出三個按鈕"><figcaption>設定頁的最底</figcaption></figure><figure><img src="img/guide/test0.webp" width="585" height="1050" loading="lazy" alt="手機畫面：AI 自我測試，紅色的開始測試按鈕和測試項目清單"><figcaption>按「開始測試」</figcaption></figure></div></div>
+  <label class="g-ok"><input type="checkbox" data-k="4"><span>測試做完，報告已複製</span></label>
+</section>
+
+<section id="s5" class="g-step">
+  <h2><i>5</i>在電腦登入</h2>
+  <ol>
+    <li>電腦打開<a href="index.html#login">登入頁</a>，輸入第 3 步的密碼，按「登入」。見到「是我本人的，合併到我的帳戶」，保留剔號。</li>
+    <li><b>Mac</b>（同一個 Apple 帳戶）：用 Touch ID 或電腦密碼確認，完成。<br><b>Windows</b>：選「使用手機或平板電腦」（或「iPhone、iPad 或 Android 裝置」），用 iPhone 掃描畫面上的 QR code。兩部都要開着藍牙。</li>
+    <li><b>只有 Windows 要做：</b>到網頁的「設定」→「登入與安全」，按「為這部裝置新增 passkey」。它會再問一次密碼，再用手機掃描一次，這是正常的。然後按「建立」，存放位置選這部電腦（Windows Hello），不要選手機。以後這部電腦不用再拿手機，遺失手機時也仍然登入得到。</li>
+  </ol>
+  <label class="g-ok"><input type="checkbox" data-k="5"><span>電腦也登入了</span></label>
+</section>
+
+<section class="g-end"><h2>裝好了</h2><p>按頁面頂部的「職員室」，就是所有 AI 功能的入口。讀課文時，也會看到「聽老師讀」「讀給老師聽」和「精讀」。</p><p><a class="btn pri" href="index.html#ai">去職員室</a></p></section>
+
+<section id="fix">
+  <h2>出了問題</h2>
+  <p>大部分情況，處理好之後<b>重新貼上 2-2 的同一行指令</b>就會接着做，不會重複建立，也不用刪除任何東西。貼上之後，看它問甚麼：</p>
+  <ul class="g-list">
+    <li>「輸入 y 繼續」：輸入 <kbd>y</kbd>。</li>
+    <li>「已經存有 OpenAI 金鑰」：直接按 <kbd>Enter</kbd>。<b>不要在這裏貼金鑰</b>。</li>
+    <li>0 至 5 的選單，而你未做過第 3 步：輸入 <kbd>1</kbd>，就會有 QR code。</li>
+  </ul>
+  <h3>第 2 步，黑色畫面</h3>
+  <dl class="g-fix">
+    <dt>金鑰的字顯示了在畫面上</dt><dd>貼錯了位置，當它已經外洩。不要截圖。到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">API keys</a> 刪除這一條，建立新的，等到「OpenAI 金鑰（不會顯示）：」出現才貼。</dd>
+    <dt>這不像 OpenAI 金鑰</dt><dd>多數是貼了指令，不是金鑰。回 OpenAI 分頁再按 Copy，再貼一次。</dd>
+    <dt>OpenAI 不接受這條金鑰</dt><dd>貼漏了字，或者金鑰已被刪除。重新複製再貼；仍然不行就建立一條新的。</dd>
+    <dt>這條金鑰的權限不足</dt><dd>建立時選了 Restricted 或 Read only。建立一條 Permissions 為 All 的。</dd>
+    <dt>餘額或用量上限已用完</dt><dd>到<a href="https://platform.openai.com/settings/organization/billing" target="_blank" rel="noopener">帳單頁</a>加值。金鑰可以先存起來，輸入 <kbd>y</kbd> 繼續。</dd>
+    <dt>Cloud Shell 所在的地區不受支援，或者暫時連不上 OpenAI</dt><dd>只是這個黑色畫面核對不到，不代表金鑰有問題。輸入 <kbd>y</kbd> 繼續，第 4 步會由東京的後端再測試。</dd>
+    <dt>名單上沒有某個模型</dt><dd>可以繼續安裝。其他功能照常，之後看自我測試的說明。</dd>
+    <dt>這個 Google 帳戶看不到它</dt><dd>登入了另一個 Google 帳戶。按右上角的頭像切換，再打開 Cloud Shell。</dd>
+    <dt>專案未連結帳單帳戶</dt><dd>打開畫面上的連結，選擇帳單帳戶。</dd>
+    <dt>Cloud Shell 還未獲得授權</dt><dd>重新貼上指令，彈出視窗時按「授權」。</dd>
+    <dt>Google 拒絕了這一步，權限不足</dt><dd>目前的帳戶不是專案擁有者，換回擁有者的帳戶。</dd>
+    <dt>斷線、關了分頁、電腦睡着了</dt><dd>重新打開 Cloud Shell，貼上同一行指令。</dd>
+  </dl>
+  <h3>第 3 步，手機</h3>
+  <dl class="g-fix">
+    <dt>設定連結已經用過或過期</dt><dd>見過「設定完成」：已經成功，直接去<a href="index.html#login">登入頁</a>。未見過：在黑色畫面重新貼上指令，選單出現時輸入 <kbd>1</kbd>，就有新的 QR code。</dd>
+    <dt>這個瀏覽器用不了 passkey</dt><dd>用 Safari 打開，不要用 WhatsApp、LINE 等 app 內的瀏覽器。iPhone 要 iOS 16 或以上，而且鑰匙圈開着。</dd>
+    <dt>連不上後端</dt><dd>剛裝好要等一分鐘。仍然不行，在黑色畫面重新貼上指令，輸入 <kbd>5</kbd> 檢查狀態。</dd>
+  </dl>
+  <h3>第 4 步，自我測試</h3>
+  <dl class="g-fix">
+    <dt>只有語音課失敗</dt><dd>語音課的聲音由你的手機直接連到 OpenAI，可能受所在地限制。其他功能由東京的後端連線，不受影響。</dd>
+    <dt>只有畫圖失敗</dt><dd>OpenAI 可能要求先核實身分，並且只接受支援地區簽發的證件。不核實也可以，只是沒有繪日記的插圖。</dd>
+  </dl>
+  <p>畫面出現其他訊息，把那幾行字貼回替你寫這個網站的 Claude 對話。程式說的「維護者」就是指它。貼之前看一眼，<b>不要包括金鑰、設定連結和 QR code。</b></p>
+</section>
+
+<section id="later">
+  <h2>以後會用到的</h2>
+  <p>全部都是在黑色畫面貼上 2-2 的指令，再輸入數字：</p>
+  <div class="scroll"><table class="g-form"><tbody>
+    <tr><th>1</th><td>更新後端到最新版本</td></tr>
+    <tr><th>2</th><td>換一條 OpenAI 金鑰。每月硬上限要在新金鑰上重新設定；換好後，到 OpenAI 刪除舊的</td></tr>
+    <tr><th>3</th><td>忘記密碼或遺失手機：重新設定登入，學習記錄保留</td></tr>
+    <tr><th>4</th><td>更改每月費用上限（預設 200 美元）</td></tr>
+    <tr><th>5</th><td>檢查狀態</td></tr>
+  </tbody></table></div>
+  <p><b>懷疑金鑰外洩：</b>先到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">API keys</a> 按垃圾桶刪除它，AI 會即時停用。然後照 1-5 建立新的，再用選項 2 換上。</p>
+</section>
+
+<p class="note g-src">OpenAI 的步驟按官方說明編寫，2026 年 12 月查閱：<a href="https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing" target="_blank" rel="noopener">加值</a>、<a href="https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform" target="_blank" rel="noopener">專案和金鑰</a>、<a href="https://developers.openai.com/api/docs/guides/spend-limits" target="_blank" rel="noopener">用量上限</a>。按鈕位置和名稱日後可能改變。</p>
+</div></div>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="js/guide.js"></script>
+</body>
+</html>

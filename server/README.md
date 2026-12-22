@@ -4,6 +4,8 @@
 
 ## 安裝（約 15 分鐘，只需做一次）
 
+**有圖的逐步教程：https://heymian-dotcom.github.io/kokugo-16/guide.html** ，包括怎樣在 OpenAI 加值和建立金鑰。以下是簡短版。
+
 先準備：
 
 - Google Cloud 專案，並且已[連結帳單帳戶](https://console.cloud.google.com/billing/linkedaccount)。網頁認的是編號 `280226917634` 的專案，用其他專案也裝得到，但要請維護者改網頁設定。

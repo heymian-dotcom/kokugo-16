@@ -62,6 +62,7 @@ class Web(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or "{}")
         if self.path == "/openai/v1/models":
             key = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+            w.bearer = self.headers.get("Authorization")
             code, error = w.openai.pop(0) if w.openai else (200, None)
             if error:
                 return self.reply(code, {"error": {"message": f"Incorrect API key provided: {key}", **error}})
@@ -338,6 +339,32 @@ class SetupTest(unittest.TestCase):
         self.assertIn("地區不受支援", out)
         self.assertIn("餘額或用量上限已用完", out)
         self.assertEqual(self.w.state()["secrets"][setup.KEY], ["ENABLED"])
+
+    def test_key_pasted_too_early_is_never_shown(self):
+        # 等候期間貼上：不顯示、不當作答案，也不會流到下一個問題。play() 會核對畫面沒有金鑰。
+        out = self.play(answers=[GO, ("啟用需要的 Google Cloud 服務", GOOD), (PASTE, GOOD)])
+        self.assertIn("金鑰已存入 Secret Manager", out)
+        self.assertNotIn("這不像 OpenAI 金鑰", out)
+
+    def test_key_in_a_visible_question_is_wiped(self):
+        code, out = self.w.play((), [(GO[0], NEXT), ("請回答剛才的問題", "y"), (PASTE, GOOD)])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(NEXT, out.split("\x1b[2J")[-1])
+        self.assertIn("當這條金鑰已經外洩", out)
+
+    def test_key_pasted_twice(self):
+        out = self.play(answers=[GO, (PASTE, GOOD * 2)])
+        self.assertIn("金鑰有效", out)
+        self.assertEqual(self.w.bearer, "Bearer " + GOOD)
+
+    def test_terminal_is_restored(self):
+        fd, tty = os.openpty()
+        for stop in (setup.Stop("x"), KeyboardInterrupt(), ValueError("x"), None):
+            with os.fdopen(os.dup(tty)) as stdin, mock.patch.object(setup, "go", side_effect=stop), mock.patch.object(sys, "stdin", stdin):
+                setup.main([])
+            self.assertTrue(termios.tcgetattr(tty)[3] & termios.ECHO, stop)
+        os.close(fd)
+        os.close(tty)
 
     def test_missing_models_are_listed(self):
         self.w.models = [m for m in ALL if not m.startswith(("gpt-image", "gpt-6.3"))]

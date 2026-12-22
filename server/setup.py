@@ -15,6 +15,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import termios
 import time
 import unicodedata
 import warnings
@@ -73,9 +74,30 @@ def say(text=""):
     print(text, flush=True)
 
 
+def echo(on):
+    """只在提問的一刻顯示鍵盤輸入。等候時關掉並丟棄輸入，心急提早貼上的金鑰就不會顯示，也不會流到下一個問題或 shell。"""
+    try:
+        fd = sys.stdin.fileno()
+        mode = termios.tcgetattr(fd)
+        mode[3] = mode[3] | termios.ECHO if on else mode[3] & ~termios.ECHO
+        termios.tcsetattr(fd, termios.TCSAFLUSH, mode)
+    except (OSError, ValueError, termios.error):
+        pass  # 不是終端，沒有東西會顯示
+
+
 def ask(prompt):
-    # 中文和日文鍵盤可能打出全形的 ｙ 或 １。
-    return unicodedata.normalize("NFKC", input(prompt)).strip().lower()
+    while True:
+        echo(True)
+        try:
+            text = input(prompt)
+        finally:
+            echo(False)
+        if not re.search(r"sk-[\w-]{16}", text):
+            # 中文和日文鍵盤可能打出全形的 ｙ 或 １。
+            return unicodedata.normalize("NFKC", text).strip().lower()
+        say("\x1b[3J\x1b[2J\x1b[H金鑰貼錯了位置，剛才顯示了在畫面上，所以已經清除畫面。")
+        say("為安全起見，請當這條金鑰已經外洩：到 https://platform.openai.com/api-keys 刪除它，再建立新的。")
+        say("金鑰只可以貼在「OpenAI 金鑰（不會顯示）：」後面。現在請回答剛才的問題。\n")
 
 
 def confirm(prompt):
@@ -569,6 +591,7 @@ def new_key():
     say("還沒有金鑰的話，在這裏建立：https://platform.openai.com/api-keys")
     for _ in range(5):
         key = hidden("OpenAI 金鑰（不會顯示）：")
+        key = re.sub(r"^(sk-.{16,}?)\1+$", r"\1", key)  # 畫面沒有反應，很多人會貼兩次
         if not re.fullmatch(r"sk-[\x21-\x7e]{16,400}", key):
             say("這不像 OpenAI 金鑰，它應該以 sk- 開頭。請重新複製整條再貼一次。")
             continue
@@ -815,6 +838,7 @@ def go(argv):
 
 
 def main(argv=None):
+    echo(False)
     try:
         go(argv)
         return 0
@@ -828,6 +852,8 @@ def main(argv=None):
             spot = spot.tb_next
         say(f"\n程式遇到未預料的情況。請把這一句告訴維護者：{type(e).__name__}，"
             f"{Path(spot.tb_frame.f_code.co_filename).name} 第 {spot.tb_lineno} 行。重新貼上同一行指令可以再試。")
+    finally:
+        echo(True)
     return 1
 
 
