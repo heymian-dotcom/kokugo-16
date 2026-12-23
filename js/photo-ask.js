@@ -39,10 +39,12 @@ const PAGE = mode => obj({
   ...(mode === 'hand' ? { odd: list(obj({ c: s('想寫的字，一個字'), seen: s('實際寫成甚麼樣，中文一句') }), '字形寫錯的字，沒有就空陣列', { maxItems: 20 }) } : {}),
 });
 const tidy = t => tidyRuby(String(t ?? '').replace(/\r\n?/g, '\n').replace(/\u0000/g, '')).replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+/** 兩次都用同一個最強模型，所以第二次換一種看法，兩份才會各自挑出對方看錯的字 */
+const AGAIN = '這是第二次獨立轉寫，用來和第一次核對：逐行逐字看筆畫，形近字、濁點半濁點、小字「っゃゅょ」、送假名和標點特別小心，不要憑文意補字。';
 /** 讀一頁。onText：第一個模型邊寫邊給。傳回 {text, head, page, starts, ends, unsure, odd, twice, doubts} */
 export async function readPage(blob, { mode, n = 1, of = 1, hint = '', signal, onText }) {
-  const img = await picture(blob), schema = PAGE(mode), ask = (model, more) => respond({ task: 'photo-read', model, effort: 'medium', schema, name: 'page', signal, max: 24000, system: `${READ}\n${READ_MORE[mode]}`, input: [{ role: 'user', content: [say(`${of > 1 ? `這是第 ${n} 頁，共 ${of} 頁。` : ''}${hint ? `學生說：${fence(hint)}\n` : ''}請轉寫這張相片。`), img] }], ...more }).then(r => r.json);
-  const [a, b] = await Promise.allSettled([ask('best', { onText: ({ text }) => onText?.(partial(text, 'text')) }), ask('main')]); if (signal?.aborted) throw a.reason || b.reason || { code: 'cancelled' };
+  const img = await picture(blob), schema = PAGE(mode), ask = (model, more, extra = '') => respond({ task: 'photo-read', model, effort: 'medium', schema, name: 'page', signal, max: 24000, system: `${READ}\n${READ_MORE[mode]}`, input: [{ role: 'user', content: [say(`${of > 1 ? `這是第 ${n} 頁，共 ${of} 頁。` : ''}${hint ? `學生說：${fence(hint)}\n` : ''}請轉寫這張相片。${extra}`), img] }], ...more }).then(r => r.json);
+  const [a, b] = await Promise.allSettled([ask('best', { onText: ({ text }) => onText?.(partial(text, 'text')) }), ask('main', {}, AGAIN)]); if (signal?.aborted) throw a.reason || b.reason || { code: 'cancelled' };
   const A = a.value || b.value, B = a.value && b.value ? b.value : null; if (!A) throw a.reason;
   const best = !A.readable && B?.readable ? B : A, other = best === A ? B : A, text = tidy(best.text), alt = other?.readable ? tidy(other.text) : '';
   return { text: best.readable ? text : '', head: String(best.head || '').trim().slice(0, 80), page: String(best.page || '').trim().slice(0, 12), starts: !!best.starts_mid, ends: !!best.ends_mid, twice: !!alt, doubts: best.readable ? [...(alt ? compare(text, alt) : []), ...(best.unsure || []).filter(u => u.quote && bare(text).includes(bare(u.quote))).map(u => ({ a: u.quote, why: String(u.why || '').slice(0, 120) }))].slice(0, 40) : [], odd: (best.odd || []).filter(o => [...String(o.c)].length === 1 && text.includes(o.c)).slice(0, 20) };

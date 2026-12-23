@@ -13,7 +13,7 @@ export const STUDENT = '學生是香港的成年人，母語粵語，識繁體�
 export const fence = (name, t) => `${name}：\n${quote(t ?? '')}`;
 
 // —— 等待 ——
-export const AWAY = '可以先看這個網站的其他頁，做好會通知你。做好之前不要鎖上手機或切到其他 app，否則要重做。';
+export const AWAY = '老師用最高強度思考，可能比預計多等幾分鐘。可以先看這個網站的其他頁，做好會通知你。做好之前不要鎖上手機或切到其他 app，否則要重做。';
 /** 目前的工作：說明正在做甚麼、等了多久，可以取消。draw：重畫這一頁 */
 export function job(draw) {
   let ac = null, t0 = 0, timer = 0, text = ''; const sec = () => `已等 ${Math.round((Date.now() - t0) / 1000)} 秒`, me = {

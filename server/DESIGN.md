@@ -98,7 +98,7 @@
   - `freshDoc(path)`：先向後端取最新的再讀；要知道別的裝置做到哪裏時用。`beforeOut`：登出之前要收尾的事（語音課報告結束）。
   - 錯誤一律是 `{code}`；除了後端的 code，另有 `offline`、`timeout`、`cancelled`（自己取消，不用顯示）、`passkey_*`。
 - `js/oai.js`：AI 核心。
-  - `MODELS`：`best`（gpt-6.3-astra）、`main`（gpt-6.2-sol）、`fast`（gpt-6.1-terra）、`tiny`、`ear`（聽聲，沒有後備），各附後備次序；`model` 寫角色名；登入後對照 `/v1/models` 選用。
+  - `MODELS`：`best`、`main`、`fast`、`tiny` 全部先用 gpt-6.3-astra（擁有者要求），`respond` 會把各功能寫的 effort 升檔（low→high、medium→xhigh、high→max）並用加速通道，`tiny` 等、`ear`（聽聲，沒有後備），各附後備次序；`model` 寫角色名；登入後對照 `/v1/models` 選用。
   - `respond({task,model,effort,system,context,input,schema,tools,choice,verbosity,onText,onStep,onTool,signal,max})` → `{text,json,cites,usage,model,history,cut}`。`context` 是今次才有的背景（日期、病歷摘要），放在 `system` 之後；`onText({text,delta})`；`onStep({kind:'search'|'tool',name})`；`history` 可直接接上下一輪的 `input`。`schema` 和工具的 `parameters` 只要寫 `properties`，`required`／`additionalProperties` 會自動補上。`system` 放在 `input` 第一個 `developer` 訊息，夠長（約 1,200 字）就在尾端加快取斷點；`schema` 用 strict JSON schema；`onTool(name,args)` 回傳字串或物件，自動完成工具往返（最多 8 輪）。
   - `speak(text,opt)` → 可播放的 blob URL、`voiceOf(text,opt)` → `{id,ms,said}`、`transcribe(blob,opt)`（檢查讀音時不可給課文作 `prompt`）、`image(opt)` → media id、`putMedia(blob)` → media id、`dropMedia(id)`、`mediaURL(id)` → blob URL（有快取）、`dataURL(blob)`（給 `input_image`／`input_audio`）。CSP 不准 `fetch(blob:)`，要原始內容就留着 Blob。
   - `during(f)`：工作期間不讓螢幕關（Screen Wake Lock，iOS 16.4 起）；`respond`、`image`、`transcribe`、`download` 已經包好。連線斷了而期間離開過畫面，錯誤附 `away`。

@@ -111,7 +111,7 @@ const pen = (id, n) => { if (pens.has(penKey(id, n))) return; pens.add(penKey(id
 /** 畫圖。先存要求再送出 */
 async function paint(W, was) {
   const d = W.d, n = (newest(d)?.n || 0) + 1, scene = d.kind === 'scene', p = d.plan, prompt = scene ? scenePrompt(p) : diaryPrompt({ scene: p.scene, sky: d.sky }, d.look);
-  const v = { n, at: Date.now(), text: d.text.trim(), title: (d.t || '').trim(), date: d.date, sky: d.sky, img: '', job: { prompt, size: '1536x1024', quality: 'high', tag: `${W.id}-${n}`, at: Date.now() }, ...(was?.pen && was.text === d.text.trim() ? { pen: was.pen } : {}) }; d.vs.push(v); at.v = d.vs.length - 1;
+  const v = { n, at: Date.now(), text: d.text.trim(), title: (d.t || '').trim(), date: d.date, sky: d.sky, img: '', job: { prompt, size: '1536x1024', quality: 'max', tag: `${W.id}-${n}`, at: Date.now() }, ...(was?.pen && was.text === d.text.trim() ? { pen: was.pen } : {}) }; d.vs.push(v); at.v = d.vs.length - 1;
   const old = d.vs.length > KEEP ? d.vs.splice(0, d.vs.length - KEEP) : []; if (old.length) at.v = d.vs.length - 1; at.edit = false; await save(W, { stage: 'draw' }); if (old.length) dropLoose(old.map(x => x.img).filter(Boolean)).catch(() => {}); if (!scene && !v.pen) pen(W.id, n); chase(W.id); settle(W); draw(); scrollTo(0, 0);
 }
 /** 手機鎖屏會斷線，但後端會繼續畫。等回到前面、連上網絡，再用同一個要求去取 */

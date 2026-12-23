@@ -28,7 +28,7 @@
 
 **模型分工**（`js/oai.js` 的 MODELS）
 - 批改、診斷、聽聲、睇相、精讀、ゼミ：best（gpt-6.3-astra），effort high；即時對答 low 至 medium。
-- 釋義、分類、角色標示、預先準備：main（gpt-6.2-sol）。
+- 釋義、分類、角色標示、預先準備：同樣用 gpt-6.3-astra。所有文字功能送出時 effort 升檔，見 DESIGN 第 3 節。
 - 即時語音：gpt-live-1.2，後端思考交給 best。朗讀：gpt-realtime-2.1。聽寫：gpt-transcribe。圖像：gpt-image-2.6-sunburst。
 
 **學習病歷（カルテ）** `ai/karte`：每個 AI 功能完成後交一份小記錄（`noteKarte({kind, unit, points:[{k:類別, what, quote, ok}]})`）。類別固定：讀音、長音促音、聲調語調、助詞、活用、敬語、和語、漢語同形異義、語域、句子結構、論證、讀解根據、古文、漢字寫法。保留最近 400 條原始記錄和一份由 best 每週整理的摘要；原始記錄按週分開存（`ai/karte-<週一>`），用合併的方式寫，兩部裝置同時記也不會互相蓋掉。存取一律經 `js/karte-core.js`；其他功能把摘要（不是全部原始記錄）放進系統提示，令老師記得這個學生。

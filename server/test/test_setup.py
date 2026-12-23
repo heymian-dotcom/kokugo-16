@@ -269,7 +269,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(s["service"]["pins"], {"OPENAI_API_KEY": setup.KEY + ":1", "SERVER_SECRET": setup.SALT + ":1"})
         deploy = self.w.calls("run deploy")[0]["argv"]
         for flag in ("--allow-unauthenticated", "--min=0", "--max=2", "--cpu=1", "--memory=1Gi", "--concurrency=40",
-                     "--timeout=600", "--no-cpu-throttling", "--region=asia-northeast1"):
+                     "--timeout=3600", "--no-cpu-throttling", "--region=asia-northeast1"):
             self.assertIn(flag, deploy)
 
     def test_decline_changes_nothing(self):

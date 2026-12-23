@@ -400,7 +400,7 @@ class Cloud:
         args = (
             "run", "deploy", NAME, "--source=" + str(HERE), "--region=" + REGION,
             "--allow-unauthenticated",  # 登入由後端自己核實；瀏覽器要先能連到它
-            "--min=0", "--max=2", "--cpu=1", "--memory=1Gi", "--concurrency=40", "--timeout=600",
+            "--min=0", "--max=2", "--cpu=1", "--memory=1Gi", "--concurrency=40", "--timeout=3600",
             "--no-cpu-throttling",  # 回應完結後還要記帳和結束逾時的語音課
             "--service-account=" + self.actor,
             f"--build-service-account=projects/{self.project}/serviceAccounts/{self.builder}",

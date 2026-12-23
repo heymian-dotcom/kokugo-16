@@ -7,11 +7,16 @@ import { hash } from './dom.js';
 /** 每個角色的模型，按次序後備。ear：能直接聽聲音的只有一個，沒有後備 */
 export const MODELS = {
   best: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'],
-  main: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.3-astra'],
-  fast: ['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-sol'],
-  tiny: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'],
+  main: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra'],
+  fast: ['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+  tiny: ['gpt-6.3-astra', 'gpt-6-luna', 'gpt-6.1-terra'],
   ear: ['gpt-6.3-astra'],
 };
+// 擁有者要求不計費用、用盡能力。各功能寫的 effort 是相對的輕重，送出時一律升檔：即時問答 high，一般 xhigh，批改和診斷 max。
+// 輸出上限連思考一起算，所以跟着放寬；fast 是加速通道（兩倍價），用來抵消多想的時間。
+const FULL = { none: 'high', low: 'high', medium: 'xhigh', high: 'max' }, ROOM = { high: 64000, xhigh: 128000, max: 128000 }, STEP = { max: 'high', xhigh: 'high', high: 'medium' };
+const LONG = 540000; // 後端每個要求最多十分鐘；差不多到時才斷，當作想得太久
+let slow = false; // 帳戶用不到加速通道，之後就不再要求
 const NO_KEY = 'kokugo16.nomodel', DAY = 86400000;
 let have = null, asked = null, no = {};
 try { no = JSON.parse(localStorage.getItem(NO_KEY) || '{}'); } catch { /* 當作沒有 */ }
@@ -123,18 +128,22 @@ async function answer({ task = 'chat', model = 'main', effort = 'medium', system
   const head = []; if (system) head.push(dev(system, system.length > 1200)); if (context) head.push(dev(context)); // 前綴少於 1,024 tokens 不能快取
   const talk = typeof input === 'string' ? [{ role: 'user', content: input }] : [...input], usage = { input_tokens: 0, output_tokens: 0 };
   const kit = tools?.map(t => t.type && t.type !== 'function' ? t : { type: 'function', strict: true, ...t, parameters: tight(t.parameters || { type: 'object', properties: {} }) });
+  const plain = task === 'selftest'; let push = plain ? effort : FULL[effort] || effort, room = plain ? max : Math.max(max, ROOM[push] || 0); // 自我測試只看通不通
   const long = !!kit || talk.length > 2; let use = null; if (!have) models(); // 不等它：第一次先照預設，沒有權限時會自動換
   for (let step = 0; ; step++) {
     const last = kit && step >= steps, call = m => once({
-      task, model: m, input: [...head, ...talk], reasoning: { effort: effort === 'none' && /astra|sol/.test(m) ? 'low' : effort }, max_output_tokens: max, prompt_cache_options: { mode: long ? 'implicit' : 'explicit' },
+      task, model: m, input: [...head, ...talk], reasoning: { effort: push === 'none' && /astra|sol/.test(m) ? 'low' : push }, max_output_tokens: room, ...(!plain && !slow && /astra|sol/.test(m) ? { service_tier: 'fast' } : {}), prompt_cache_options: { mode: long ? 'implicit' : 'explicit' },
       text: { ...(verbosity ? { verbosity } : {}), format: schema ? { type: 'json_schema', name, strict: true, schema: tight(schema) } : { type: 'text' } },
       ...(kit ? { tools: kit, tool_choice: last ? 'none' : choice && !step ? choice : 'auto', ...(kit.some(t => t.type === 'web_search') ? { include: ['web_search_call.action.sources'] } : {}) } : {}),
     }, { signal, onText, onStep });
     let r = null, fail = null;
     for (const m of use ? [use] : choices(model)) { // 對話中途不換模型：推理記錄只有同一個模型讀得到
-      for (let n = 0; ; n++) {
-        try { r = await call(m); use = m; if (no[m]) { delete no[m]; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ } } break; } // 開通了權限就即時用回
-        catch (e) { fail = e; if (n < 2 && e.status && (e.code === 'upstream_busy' || e.code === 'rate_limited' && e.retry <= 10)) { await wait(Math.max(e.retry || 0, 2 ** n) * 1000 + Math.random() * 500, signal); continue; } break; } // 只在串流未開始時重試
+      for (let n = 0, eased = false; ; n++) {
+        const t0 = Date.now(); try { r = await call(m); if (r.why === 'max_output_tokens' && !plain && !eased && STEP[push]) { eased = true; push = STEP[push]; r = null; continue; } use = m; if (no[m]) { delete no[m]; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ } } break; } // 開通了權限就即時用回
+        catch (e) {
+          fail = e; if (e.code === 'bad_request' && e.param === 'service_tier' && !slow) { slow = true; continue; }
+          if (['interrupted', 'timeout'].includes(e.code) && !e.away && Date.now() - t0 > LONG && !plain && !eased && STEP[push]) { eased = true; push = STEP[push]; continue; }
+          if (n < 2 && e.status && (e.code === 'upstream_busy' || e.code === 'rate_limited' && e.retry <= 10)) { await wait(Math.max(e.retry || 0, 2 ** n) * 1000 + Math.random() * 500, signal); continue; } break; } // 只在串流未開始時重試
       }
       if (r) break; if (fail.code !== 'upstream_model') throw fail; no[m] = Date.now() + DAY; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ }
     }

@@ -15,18 +15,19 @@ const LINES = [
   { ja: '橋の端で箸を落とし、慌てて拾おうとしたが、流れに攫われた。', hard: [['橋', 'はし', '低高，後面的「の」降下'], ['端', 'はし', '低高，後面的「で」不降'], ['箸', 'はし', '高低'], ['攫われた', 'さらわれた', '']] },
   { ja: '生憎の雨だが、今日中に仕上げると言った以上、後には引けない。', hard: [['生憎', 'あいにく', ''], ['今日中', 'きょうじゅう', '不是「きょうちゅう」'], ['後', 'あと', '不是「うしろ」']] },
 ];
-const NEED = [['gpt-6.3-astra', '批改、聽聲、精讀'], ['gpt-6.2-sol', '釋義、審題'], ['gpt-6.1-terra', '快速工作'], ['gpt-live-1.2', '即時語音課'], ['gpt-realtime-2.1', '朗讀'], ['gpt-audio-1.5', '朗讀的後備'], ['gpt-transcribe', '聽寫'], ['gpt-image-2.6-sunburst', '圖像']];
+const NEED = [['gpt-6.3-astra', '全部文字功能、聽聲、睇相'], ['gpt-6.2-sol', '後備'], ['gpt-6.1-terra', '後備'], ['gpt-live-1.2', '即時語音課'], ['gpt-realtime-2.1', '朗讀'], ['gpt-audio-1.5', '朗讀的後備'], ['gpt-transcribe', '聽寫'], ['gpt-image-2.6-sunburst', '圖像']];
 class Wrong extends Error {} // 接通了，但結果不對
 const near = (a, b) => same(diff(flat(a).replace(/[。、]/g, ''), flat(b).replace(/[。、]/g, '')));
-const ask = (role, input, opt = {}) => respond({ task: 'selftest', model: MODELS[role][0], effort: 'low', input, max: 4000, ...opt }); // 指明模型，不用後備，才知道哪一個有問題
-const text = role => async signal => { const r = await ask(role, '「今日」の読みを、ひらがなだけで答えてください。', { signal }); if (!/きょう/.test(r.text)) throw new Wrong('接通了，但答案不對'); return { model: r.model }; };
+const BACK = { main: 'gpt-6.2-sol', fast: 'gpt-6.1-terra' }; // 平時全部用 best；這兩個是它用不到時的後備
+const ask = (role, input, opt = {}) => respond({ task: 'selftest', model: BACK[role] && opt.back ? BACK[role] : MODELS[role][0], effort: 'low', input, max: 4000, ...opt }); // 指明模型，不用後備，才知道哪一個有問題
+const text = role => async signal => { const r = await ask(role, '「今日」の読みを、ひらがなだけで答えてください。', { signal, back: true }); if (!/きょう/.test(r.text)) throw new Wrong('接通了，但答案不對'); return { model: r.model }; };
 const speakAll = engine => async signal => { const L = []; for (const l of LINES) L.push(await voiceOf(l.ja, { engine, fresh: true, signal })); clips[engine] = L.map(v => v.id); return { note: `${L.length} 句，共 ${Math.round(L.reduce((a, v) => a + (v.ms || 0), 0) / 1000)} 秒`, model: { realtime: 'gpt-realtime-2.1', audio: 'gpt-audio-1.5' }[engine] }; };
 const clip = () => { const id = (clips.realtime || clips.audio)?.[0]; if (!id) throw new Wrong('要先有朗讀的聲音，請先測試「朗讀」'); return fetchMedia(id); };
 /** usd：估計費用；wait：逾時秒數 */
 const TESTS = [
   { k: 'back', n: '後端和登入', d: '你的 Cloud Run、資料庫、媒體儲存', usd: 0, wait: 30, run: async signal => { const a = await api('/v1/status', { signal }), b = await api('/v1/me', { signal }); ver = a.version || ''; if (!b.media) throw new CloudError('no_media'); return { note: `版本 ${ver}` }; } },
   { k: 'models', n: '模型清單', d: '帳戶可以用哪些模型', usd: 0, wait: 30, run: async signal => { const L = await api('/v1/models', { signal }), no = NEED.filter(([m]) => !L.includes(m)); if (no.length) throw Object.assign(new CloudError('missing', { model: no.map(x => x[0]).join('、') }), { note: `缺少：${no.map(([m, d]) => `${m}（${d}）`).join('、')}` }); return { note: `需要的 ${NEED.length} 個齊全` }; } },
-  { k: 'best', n: '文字：批改用的模型', d: MODELS.best[0], usd: 0.012, wait: 60, run: text('best') }, { k: 'main', n: '文字：釋義用的模型', d: MODELS.main[0], usd: 0.003, wait: 60, run: text('main') }, { k: 'fast', n: '文字：快速工作的模型', d: MODELS.fast[0], usd: 0.002, wait: 60, run: text('fast') },
+  { k: 'best', n: '文字：所有功能用的模型', d: MODELS.best[0], usd: 0.012, wait: 60, run: text('best') }, { k: 'main', n: '文字：第一後備', d: BACK.main, usd: 0.003, wait: 60, run: text('main') }, { k: 'fast', n: '文字：第二後備', d: BACK.fast, usd: 0.002, wait: 60, run: text('fast') },
   { k: 'json', n: '固定格式', d: '批改、出題都要用', usd: 0.004, wait: 60, run: async signal => { const r = await ask('main', '「拭う」の読みと意味を書いてください。', { signal, name: 'word', schema: obj({ reading: s('平假名'), zh: s('中文意思'), moras: int('拍數') }) }); if (!r.json?.reading || !Number.isInteger(r.json.moras)) throw new Wrong('格式不齊'); if (!/ぬぐう/.test(r.json.reading)) throw new Wrong('格式對，但讀音不對'); return { model: r.model }; } },
   { k: 'stream', n: '逐字出現', d: '回答邊寫邊顯示', usd: 0.006, wait: 60, run: async signal => { const t = Date.now(); let n = 0, first = 0; const r = await ask('main', '雪国の冬の朝を、三文の日本語で描写してください。', { signal, onText: () => { n++; first ||= Date.now() - t; } }); if (n < 3) throw new Wrong('回答不是逐步送來，可能有代理伺服器或防毒軟件攔住'); return { note: `首字 ${(first / 1000).toFixed(1)} 秒`, model: r.model }; } },
   { k: 'tool', n: '查本站字典', d: '老師查字典、搜尋作品的工具', usd: 0.006, wait: 90, run: async signal => { let used = 0; const r = await ask('main', '「便宜」という語を辞書で引いて、読みを答えてください。', { signal, system: '読みは必ず lookup で確かめてから答える。', tools: [TOOLS.lookup], onTool: (n, a) => { used++; return runTool(n, a); } }); if (!used) throw new Wrong('模型沒有使用工具'); return { note: `查了 ${used} 次`, model: r.model }; } },
