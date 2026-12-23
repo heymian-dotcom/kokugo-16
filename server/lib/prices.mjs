@@ -42,11 +42,12 @@ export function voiceCost(model, u) {
   const c = i.cached_tokens_details ?? {}, ca = Math.min(inA, n(c.audio_tokens)), ct = Math.min(inT, n(c.text_tokens ?? i.cached_tokens));
   return ((inT - ct) * ti + ct * tc + outT * to + (inA - ca) * ai + ca * ac + outA * ao) / 1e6;
 }
-/** 日文朗讀約每字 0.2 秒，每秒 20 個聲音 token */
-export const voiceGuess = (model, chars) => voiceCost(model, { input_tokens: chars * 1.2 + 300, output_tokens: 0, output_token_details: { audio_tokens: chars * 5 + 60, text_tokens: chars * 1.5 } });
+/** 日文朗讀約每字 0.2 秒，每秒 20 個聲音 token；另預留 1,500 個思考 token */
+export const voiceGuess = (model, chars) => voiceCost(model, { input_tokens: chars * 1.2 + 300, output_tokens: 0, output_token_details: { audio_tokens: chars * 5 + 60, text_tokens: chars * 1.5 + 1500 } });
 
 export const imageCost = (model, u) => { const [t, i, o] = pick(IMAGE, model, top(Object.values(IMAGE))), d = u?.input_tokens_details ?? {}; const img = n(d.image_tokens); return (n(d.text_tokens ?? n(u?.input_tokens) - img) * t + img * i + n(u?.output_tokens) * o) / 1e6; };
-export const imageGuess = (quality, refs) => ({ low: 0.03, medium: 0.05, high: 0.07, xhigh: 0.12 }[quality] ?? 0.25) + refs * 0.03;
+/** 價錢大致跟像素走；size 是 WxH，auto 當作標準大小 */
+export const imageGuess = (quality, refs, size = '') => { const [w, h] = size.split('x').map(Number), big = w * h > 0 ? Math.max(1, w * h / 1572864) : 1; return ({ low: 0.03, medium: 0.05, high: 0.07, xhigh: 0.12 }[quality] ?? 0.25) * big + refs * 0.03; };
 export const hearingCost = seconds => n(seconds) / 60 * HEARING;
 /** 每秒：聲音、鏡頭附加 */
 export const liveRate = model => pick(LIVE, model, top(Object.values(LIVE))).map(x => x / 60);

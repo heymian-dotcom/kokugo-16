@@ -43,7 +43,7 @@ export function voiceLine(l, y) { return l.wait ? { wait: l.wait, line: l.n } : 
 const partner = () => sexOf(ear.voice) === '女' ? 'cedar' : 'marin';
 
 // —— 睡着了就停 ——
-// 自動接着讀下一節時，如果沒有人在聽，就會整晚合成聲音、整晚收費（一千字約 US$0.4）。所以連續翻了三節，或者四十五分鐘沒有碰過，就停下來；已下載的不收費，不受限。
+// 自動接着讀下一節時，如果沒有人在聽，就會整晚合成聲音、整晚收費（一千字最少 US$0.4，思考另計）。所以連續翻了三節，或者四十五分鐘沒有碰過，就停下來；已下載的不收費，不受限。
 let touched = Date.now(), chain = 0, sleep = 0, sleepT = 0, napV = '0'; // sleep：0 不定時、'end' 讀完這一節、其他是停的時間；napV：選單現在選了哪一項
 const hand = () => { touched = Date.now(); chain = 0; }; for (const k of ['pointerdown', 'keydown']) addEventListener(k, hand, { capture: true, passive: true }); onHand(hand);
 /** 可不可以接着讀 L。不可以就說明，按播放才由 next 接着讀 */
@@ -70,7 +70,7 @@ export function listen(j) {
   const me = job, L = me.lines.filter(l => l.lang !== 'zh' || ear.zh !== 'none'), from = me.from ?? L[0]?.n ?? 0; ready().then(() => {
     if (job !== me) return;
     play(toItems(L.map(l => voiceLine(l, me.y))), {
-      id: 'dock', from, rate: rateNow(), gap: me.gap ?? 220, ahead: 3, title: me.title, artist: me.sub ? me.sub + '・AI 語音' : undefined,
+      id: 'dock', from, rate: rateNow(), gap: me.gap ?? 220, ahead: 6, title: me.title, artist: me.sub ? me.sub + '・AI 語音' : undefined,
       onLine: ({ line }) => { if (job !== me) return; S.line = me.from = line; if (S.noteAt !== line) S.note = ''; me.mark?.(line); nap(); paint(); tell(); },
       onMiss: (item, e) => { // 讀不準、斷線、到了用量上限：這一句改用裝置的聲音，並說明原因
         if (job !== me || ['cancelled', 'login_required', 'stopped'].includes(e?.code)) return null; const p = deviceSay(item.text, { rate: rateNow(), lang: item.lang }); if (!p) return null;
@@ -90,7 +90,7 @@ addEventListener('hashchange', () => { if (job?.kind === 'page' && !location.has
 
 const I = { play: 'M7 4.500v15l12-7.500z', pause: 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', prev: 'M6 5h2.500v14H6zM19 5v14L9.500 12z', next: 'M15.500 5H18v14h-2.500zM5 5v14l9.500-7z', shut: 'M6.400 5 12 10.600 17.600 5 19 6.400 13.400 12 19 17.600 17.600 19 12 13.400 6.400 19 5 17.600 10.600 12 5 6.400z' };
 const icon = k => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>`;
-const status = () => { const L = job.lines, k = S.line == null ? 0 : L.filter(l => l.n <= S.line).length; return S.note || S.busy || (S.load ? `下載中 ${S.load.done}／${S.load.all} 句　${mb(S.load.size)}` : S.state === 'loading' ? S.slow ? '網絡較慢，仍在等聲音' : '正在準備聲音' : `${k}／${L.length}　AI 語音`); };
+const status = () => { const L = job.lines, k = S.line == null ? 0 : L.filter(l => l.n <= S.line).length; return S.note || S.busy || (S.load ? `下載中 ${S.load.done}／${S.load.all} 句　${mb(S.load.size)}` : S.state === 'loading' ? S.slow ? '老師正在想怎樣讀，請等一等' : '正在準備聲音' : `${k}／${L.length}　AI 語音`); };
 let drawn = '';
 /** 每讀一句都會叫：只有按鈕有變才重畫，否則打開中的速度選單會被關掉 */
 function paint() {
@@ -270,7 +270,7 @@ const list = () => {
 const home = () => html`<div class="band"><div class="in" style="max-width:820px"><h1>聽老師讀</h1><p style="margin:10px 0 0;max-width:44em">課文、板書、発問和試卷本文都可以用 AI 語音聽。在課文頁按「聽老師讀」就會由看到的一句開始，讀到哪裏標到哪裏。</p>
   <h2 style="margin-top:28px">範讀的聲音</h2><p class="note">按一下就試聽，並且用這把聲音。分角色讀的時候，其他聲音會派給各個角色。</p><ul class="rows">${VOICES.map(([v, s, d]) => html`<li><span><b lang="en">${v}</b>　${s}聲<span class="note">${d}</span></span><button data-act="narrate.voice" data-arg="${v}" aria-pressed="${ear.voice === v}" class="${ear.voice === v ? 'pri' : ''}">${ear.voice === v ? '正在用' : '試聽'}</button></li>`)}</ul>
   <h2 style="margin-top:28px">中文解釋用甚麼話讀</h2><div class="row">${[['yue', '廣東話'], ['cmn', '普通話'], ['none', '不讀中文']].map(([k, n]) => html`<button data-act="narrate.zh" data-arg="${k}" aria-pressed="${ear.zh === k}" class="${ear.zh === k ? 'pri' : ''}">${n}</button>`)}</div>
-  <h2 style="margin-top:28px">讀完一節</h2><button data-act="narrate.cont" aria-pressed="${ear.next}">${ear.next ? '自動接着讀下一節' : '停在那裏'}</button><p class="note" style="margin-top:8px">沒有下載過的課文，每讀一千字約 US$0.4。連續讀了三節，或者四十五分鐘沒有人碰過，會先停下來問你；已下載的不收費，可以一直讀下去。睡前聽，可以在播放列選定時停止。</p>
+  <h2 style="margin-top:28px">讀完一節</h2><button data-act="narrate.cont" aria-pressed="${ear.next}">${ear.next ? '自動接着讀下一節' : '停在那裏'}</button><p class="note" style="margin-top:8px">沒有下載過的課文，每讀一千字最少 US$0.4，老師用最高強度想讀法，思考另計。連續讀了三節，或者四十五分鐘沒有人碰過，會先停下來問你；已下載的不收費，可以一直讀下去。睡前聽，可以在播放列選定時停止。</p>
   <h2 style="margin-top:28px">已下載</h2>${P.length ? html`<p class="note">共 ${mb(P.reduce((a, p) => a + p.size, 0))}，只存在這部裝置。很久沒有打開這個網站，瀏覽器可能會自行清除。</p><ul class="rows lk">${P.map(p => html`<li><a href="#${p.go}"><span lang="ja">${p.title}</span><span class="note">${mb(p.size)}　${p.n} 句　${p.part ? '未下載完' : ago(p.at)}${p.miss?.length ? `　${p.miss.length} 句未能合成` : ''}</span></a>${delBtn('narrate.drop-pack', p.id)}</li>`)}</ul>` : html`<p class="dim">未有。在播放列按「下載」，就可以在沒有網絡的地方聽。</p>`}
   <p class="note" style="margin-top:28px">讀音：人名、難讀的字和作者特別注音的詞，會先換成假名才交給 AI 讀；古文用現代發音的讀法。AI 有時仍會讀錯高低音，聲調以字典的標記為準。整句讀不準的時候，會改用裝置自帶的日文聲音。</p></div></div>`;
 

@@ -41,7 +41,7 @@ function media(o) {
  * 讀完 resolve；stop() 或播放別的內容時以 {code:'stopped'} reject。要在使用者手勢內呼叫。
  */
 const SKIP = ['upstream_error', 'upstream_refused', 'bad_request', 'bad_media', 'not_found']; // 個別一句合成不到就跳過，不為一句停下整課；連續三句才當作壞了
-export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 2, title, artist, onLine, onMiss } = {}) {
+export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 4, title, artist, onLine, onMiss } = {}) {
   stop(); unlock(); let halt; const stopped = new Promise((_, no) => { halt = no; }); stopped.catch(() => {});
   const parts = items.flatMap((it, i) => { const line = it.line ?? i; return it.media || it.url || it.wait ? [{ ...it, line }] : cut(it.text).filter(t => /[\p{L}\p{N}]/u.test(t)).map(text => ({ ...it, text, line })); }), src = [];
   const me = run = { id, line: from, rate, halt, on: false, jump: -1, next: null }; media({ title, artist });

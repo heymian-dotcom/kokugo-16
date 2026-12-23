@@ -14,9 +14,10 @@ import { found } from './furi.js';
 import { DATA, calm, dropLoose, fetchMedia, fillPics, picture, say } from './pic-kit.js';
 // 繪日記：小學作文變成一幅圖加直排文字和紅筆；本文場景圖：選一段原文，看 AI 想像的場面。
 // #enikki 首頁；#enikki-new；#enikki-<課 id>（由那一課的作文開始）；#enikki-p-<影相批改 id>；#enikki-scene-<課文 id>[--第幾節[--第幾段]]；#enikki-w-<id> 一份作品。
-// 畫一張要一兩分鐘。要求先存檔才送出，手機鎖屏或者關掉網頁，十分鐘內回來都可以取回同一張，不會重畫。
+// 4K 最高畫質一張可能要幾分鐘。要求先存檔才送出，手機鎖屏或者關掉網頁，三十分鐘內回來都可以取回同一張，不會重畫。
 
-const LIFE = 9.5 * 60000, KEEP = 5; // 後端替同一個要求保留結果十分鐘；每份最多留五個版本
+const BIG = '3504x2336', SMALL = '1536x1024'; // 4K（接口上限約 829 萬像素，要保持 3:2）；畫不成就退回標準大小
+const LIFE = 28 * 60000, KEEP = 5; // 後端替同一個要求保留結果三十分鐘；每份最多留五個版本
 const SKY = ['はれ', 'くもり', 'あめ', 'ゆき', 'かぜ'], LOOK = { crayon: ['蠟筆', 'クレヨンで描いた子どもの絵。太い輪郭、力のこもった塗り、ところどころ塗り残しがある。'], water: ['水彩', '子どもの描いた水彩画。にじみとぼかし、やわらかい色、画用紙の目が見える。'] };
 let at = { k: 'home' }, on = false, works = [], tick = 0;
 const runs = new Map(), busy = new Map(); // 正在畫的：id → {ac, t0, note}；其他正在想的步驟：id → {ac, step}
@@ -111,7 +112,7 @@ const pen = (id, n) => { if (pens.has(penKey(id, n))) return; pens.add(penKey(id
 /** 畫圖。先存要求再送出 */
 async function paint(W, was) {
   const d = W.d, n = (newest(d)?.n || 0) + 1, scene = d.kind === 'scene', p = d.plan, prompt = scene ? scenePrompt(p) : diaryPrompt({ scene: p.scene, sky: d.sky }, d.look);
-  const v = { n, at: Date.now(), text: d.text.trim(), title: (d.t || '').trim(), date: d.date, sky: d.sky, img: '', job: { prompt, size: '1536x1024', quality: 'max', tag: `${W.id}-${n}`, at: Date.now() }, ...(was?.pen && was.text === d.text.trim() ? { pen: was.pen } : {}) }; d.vs.push(v); at.v = d.vs.length - 1;
+  const v = { n, at: Date.now(), text: d.text.trim(), title: (d.t || '').trim(), date: d.date, sky: d.sky, img: '', job: { prompt, size: BIG, quality: 'max', tag: `${W.id}-${n}`, at: Date.now() }, ...(was?.pen && was.text === d.text.trim() ? { pen: was.pen } : {}) }; d.vs.push(v); at.v = d.vs.length - 1;
   const old = d.vs.length > KEEP ? d.vs.splice(0, d.vs.length - KEEP) : []; if (old.length) at.v = d.vs.length - 1; at.edit = false; await save(W, { stage: 'draw' }); if (old.length) dropLoose(old.map(x => x.img).filter(Boolean)).catch(() => {}); if (!scene && !v.pen) pen(W.id, n); chase(W.id); settle(W); draw(); scrollTo(0, 0);
 }
 /** 手機鎖屏會斷線，但後端會繼續畫。等回到前面、連上網絡，再用同一個要求去取 */
@@ -120,7 +121,9 @@ const chase = id => fetchPic(id).catch(() => {});
 async function fetchPic(id) {
   if (runs.has(id)) return; const d = at.W?.id === id ? at.W.d : await getWork('enikki', id), v = d && newest(d); if (!v?.job || v.img) return; const { at: t0, ...job } = v.job, run = { ac: new AbortController(), t0 }; runs.set(id, run); const { signal } = run.ac;
   try {
-    let img = ''; for (;;) try { img = await image({ ...job, signal }); break; } catch (e) { if (!['offline', 'timeout'].includes(e?.code) || Date.now() - t0 > LIFE) throw e; run.note = '連線中斷過，後端仍在畫，正在接回'; sec(); await awake(signal); }
+    let img = ''; for (;;) try { img = await image({ ...job, signal }); break; } catch (e) {
+      if (job.size === BIG && ['upstream_busy', 'upstream_error', 'bad_request', 'internal'].includes(e?.code)) { Object.assign(job, { size: SMALL, tag: job.tag + '-s' }); await patch(id, x => { const y = x.vs.find(z => z.n === v.n); if (y?.job) Object.assign(y.job, { size: job.size, tag: job.tag }); }); run.note = '4K 畫不成，改畫標準大小'; sec(); continue; }
+      if (!['offline', 'timeout'].includes(e?.code) || Date.now() - t0 > LIFE) throw e; run.note = '連線中斷過，後端仍在畫，正在接回'; sec(); await awake(signal); }
     runs.delete(id); await patch(id, x => { const y = x.vs.find(z => z.n === v.n); if (y) { y.img = img; delete y.job; } x.stage = 'done'; }); if (on && at.W?.id === id) announce('圖畫好了'); else toast('圖畫好了', { act: 'go', arg: 'enikki-w-' + id, label: '去看' }); await look(id, v.n);
   } catch (e) {
     runs.delete(id); if (!cloud.in) return; const err = e?.code === 'cancelled' ? '' : e?.code === 'upstream_refused' ? 'OpenAI 沒有畫這個場面，可能覺得內容不適合。改寫一下，或者換一段比較平靜的文字再試。' : aiMessage(e);
@@ -185,7 +188,7 @@ function editor() {
 }
 const adds = L => html`<h3 style="margin-top:14px">圖裏有，你沒有寫</h3>${L.map(x => html`<div class="ans"><b>${x.see}</b><br><span lang="ja">${x.ask}</span><br><span lang="ja" class="dim">${x.frame}</span>${x.after ? html`<br><span class="note">可以接在<span lang="ja">「${x.after}」</span>之後</span>` : ''}</div>`)}`;
 const canvas = v => { const r = runs.get(at.W.id); return r ? html`<div class="ek-wait">${waiting(clock(r), 'enikki.nopaint', { id: 'ek-sec',  note: '可以離開這一頁，做好會通知你。鎖上手機也會繼續畫。' })}</div>` : html`<div class="ek-wait"><p>${v.fail === 'stop' ? '已停止等待。' : v.fail && v.fail !== 'x' ? v.fail : '上次未取到圖。'}</p><button class="pri" data-act="enikki.again">再畫一次</button></div>`; };
-const clock = r => `${r.note || '正在畫'}（${Math.max(0, Math.round((Date.now() - r.t0) / 1000))} 秒，通常一至兩分鐘）`;
+const clock = r => `${r.note || '正在畫'}（${Math.max(0, Math.round((Date.now() - r.t0) / 1000))} 秒，4K 最高畫質，可能要幾分鐘）`;
 const sec = () => { const e = $('#ek-sec'), r = at.W && runs.get(at.W.id); if (e && r) e.textContent = clock(r); };
 const versions = d => d.vs.length > 1 ? html`<div class="row" role="group" aria-label="版本" style="margin:0 0 12px">${d.vs.map((v, i) => html`<button data-act="enikki.ver" data-arg="${i}" aria-pressed="${v === shown()}">第 ${v.n} 版</button>`)}</div>` : '';
 const bin = () => html`<div class="row" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">${delBtn('enikki.del', '', '刪除這一份')}</div>`;

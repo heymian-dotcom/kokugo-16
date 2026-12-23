@@ -11,7 +11,7 @@ function ffmpeg(args, input) {
     p.on('close', code => { clearTimeout(t); code === 0 ? ok(Buffer.concat(out)) : no(new Error('ffmpeg failed')); }); p.stdin.end(input);
   }));
 }
-/** 16 位元單聲道 PCM（24 kHz）→ 64 kbps mp3。輸出到管道時寫不回檔頭的長度，所以不寫 Xing；固定位元率下 Safari 一樣算得準 */
-export const toMp3 = pcm => ffmpeg(['-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '64k', '-write_xing', '0', '-id3v2_version', '0', '-f', 'mp3', 'pipe:1'], pcm);
+/** 16 位元單聲道 PCM（24 kHz）→ 160 kbps mp3（24 kHz 的 mp3 最高就是 160）。輸出到管道時寫不回檔頭的長度，所以不寫 Xing；固定位元率下 Safari 一樣算得準 */
+export const toMp3 = pcm => ffmpeg(['-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '160k', '-write_xing', '0', '-id3v2_version', '0', '-f', 'mp3', 'pipe:1'], pcm);
 export const toPcm = any => ffmpeg(['-i', 'pipe:0', '-ac', '1', '-ar', String(RATE), '-f', 's16le', 'pipe:1'], any);
 export const pcmMs = pcm => Math.round(pcm.length / 2 / RATE * 1000);

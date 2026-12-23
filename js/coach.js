@@ -147,7 +147,7 @@ async function hold(blob, lines, upto) { forget(); take = { blob, url: URL.creat
 
 // —— 示範和自己的錄音 ——
 const demo = (l, rate) => toItems([{ ...voiceLine({ n: 0, say: l.say, koten: l.koten }, src.y) }]).map(x => ({ ...x, ...(rate ? { rate } : {}) }));
-async function sound(id, items, opt) { now = id; mark(); await play(items.map((x, i) => ({ ...x, line: i })), { id: 'coach', gap: 350, ahead: 2, title: src.title, rate: earSet().rate, onMiss: (x, e) => e?.code === 'upstream_error' && x.text ? deviceSay(x.text, { rate: earSet().rate }) : null, ...opt }).catch(e => { if (!['stopped'].includes(e?.code)) toast(aiMessage(e)); }); if (now === id) { now = ''; mark(); } }
+async function sound(id, items, opt) { now = id; mark(); await play(items.map((x, i) => ({ ...x, line: i })), { id: 'coach', gap: 350, ahead: 4, title: src.title, rate: earSet().rate, onMiss: (x, e) => e?.code === 'upstream_error' && x.text ? deviceSay(x.text, { rate: earSet().rate }) : null, ...opt }).catch(e => { if (!['stopped'].includes(e?.code)) toast(aiMessage(e)); }); if (now === id) { now = ''; mark(); } }
 const mark = () => $$('[data-snd]').forEach(b => b.setAttribute('aria-pressed', b.dataset.snd === now));
 onPlayer(({ state, id }) => { if (state === 'idle' && id === null && playing() !== 'coach' && now) { now = ''; mark(); } });
 

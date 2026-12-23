@@ -182,7 +182,7 @@ export const tryAgain = (text, opt) => { const k = speech(text, opt); if (nope.d
 export function voiceOf(text, { fresh, signal, ...opt } = {}) {
   const key = speech(text, opt), { voice, style, engine, model } = opt; if (force.delete(key)) fresh = true; if (!fresh && said.has(key)) return said.get(key);
   if (!fresh && nope.has(tag(key))) return Promise.reject(new CloudError('upstream_error', { upstream: 'transcript_mismatch' }));
-  const p = api('/v1/speak', { body: { text, voice, style, engine, model, fresh }, signal, wait: 90000 }).then(v => { if (nope.delete(tag(key))) keepNope(); return v; }).catch(e => { said.delete(key); if (e.upstream === 'transcript_mismatch') { nope.set(tag(key), Date.now()); keepNope(); } throw e; }); said.set(key, p); if (said.size > 400) said.delete(said.keys().next().value); return p;
+  const p = api('/v1/speak', { body: { text, voice, style, engine, model, fresh }, signal, wait: 420000 }).then(v => { if (nope.delete(tag(key))) keepNope(); return v; }).catch(e => { said.delete(key); if (e.upstream === 'transcript_mismatch') { nope.set(tag(key), Date.now()); keepNope(); } throw e; }); said.set(key, p); if (said.size > 400) said.delete(said.keys().next().value); return p;
 }
 /** 合成一句 → 可播放的 blob URL */
 export const speak = (text, opt) => voiceOf(text, opt).then(v => mediaURL(v.id));
@@ -193,7 +193,7 @@ export async function transcribe(blob, { prompt, keywords, lang = 'ja', signal }
   return during(async () => { try { return await go(blob); } catch (e) { if (!['bad_request', 'upstream_error'].includes(e.code) || /wav/.test(blob.type)) throw e; return go(await toWav(blob)); } }); // 個別瀏覽器的錄音格式上游解不開
 }
 /** 生成圖像 → media id */
-export const image = ({ signal, ...opt }) => during(() => api('/v1/image', { body: opt, signal, wait: 330000 })).then(v => v.id);
+export const image = ({ signal, ...opt }) => during(() => api('/v1/image', { body: opt, signal, wait: 960000 })).then(v => v.id);
 /** 上傳相片 → media id */
 export const putMedia = (blob, signal) => api('/v1/media', { method: 'PUT', body: blob, signal, wait: 90000 }).then(v => v.id);
 export const dropMedia = id => { urls.get(id)?.then(URL.revokeObjectURL, () => {}); urls.delete(id); return api('/v1/media/' + id, { method: 'DELETE' }); };

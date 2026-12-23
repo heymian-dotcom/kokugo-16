@@ -59,7 +59,7 @@
 | `POST /v1/respond` | 轉發 Responses API。body 就是上游格式，伺服器只留白名單欄位，強制 `store:false`、`stream:true`。另可帶 `task`（記帳用標籤 `[a-z0-9-]{1,24}`，不送上游）。回應是**原樣轉發的 SSE**。上游在開始串流前出錯就回 JSON 錯誤；開始後出錯就轉發上游的錯誤事件；上游中途斷線就補一個 `{"type":"error","code":"stream_cut"}`。超過 15 秒沒有輸出時，在事件之間插入 `: ping` 註解行。客戶端斷線要取消上游 |
 | `POST /v1/speak` | `{text≤600字,voice?,style?,engine?:"realtime"\|"audio",model?,fresh?}` → `{id,ms,said}`。以內容雜湊快取，已有就直接回；`said` 是模型回報的逐字稿。逐字稿與原文不符會自動重試和換引擎，仍不符就回 `upstream_error`（`upstream:"transcript_mismatch"`），並記住 14 日，期間直接回同樣的錯誤，不再付錢試；`fresh` 略過快取和這份記錄 |
 | `POST /v1/transcribe` | 二進位音訊（`Content-Type` 為音訊類型，≤24MB），查詢參數 `prompt`、`keywords`（逗號分隔）、`lang`（預設 `ja`）→ `{text}` |
-| `POST /v1/image` | `{prompt,size?,quality?,model?,refs?:[media id],tag?}` → `{id}`。中途斷線會繼續畫完，十分鐘內用同樣要求再要就交回同一張；帶 `tag`（≤80 字，不送上游）的，交出去之後也留十分鐘，換一個 `tag` 才會重畫 |
+| `POST /v1/image` | `{prompt,size?,quality?,model?,refs?:[media id],tag?}` → `{id}`。中途斷線會繼續畫完，三十分鐘內用同樣要求再要就交回同一張；帶 `tag`（≤80 字，不送上游）的，交出去之後也留三十分鐘，換一個 `tag` 才會重畫 |
 | `POST /v1/live` | `{sdp,session}`，session 為上游格式（白名單）→ `{id,sdp,ends}`（`ends` 是毫秒時間）。只收 `gpt-live-…` 模型，委派只准 `responses`／`client`。同時只准一節，否則 `conflict`，附進行中那節的 `id`，可以先 `/end` 再開；上限 60 分鐘 |
 | `POST /v1/live/{id}/beat` | 每 45 秒一次 → `{left}` 秒，0 表示已結束；超時或超出預算就由伺服器結束該節。可帶 `{video}`：已開鏡頭的累計秒數（鏡頭另外收費，後端看不到） |
 | `POST /v1/live/{id}/end` | 結束並記帳 → `{ok,seconds,usd}`。可帶 `{seconds,video}`：瀏覽器收到的 `session.closed` 秒數，後端自己問不到時採用。超過 3 分鐘沒有 beat 的一節當作已結束 |
