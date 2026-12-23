@@ -68,11 +68,11 @@ export class LiveLink {
     const gone = ms => { clearTimeout(this.gone); this.gone = setTimeout(() => { if (me() && !this.done && pc.connectionState !== 'connected' || me() && dc.readyState === 'closed') { down(new CloudError('live_lost')); this.lost(); } }, ms); };
     dc.onclose = () => { if (me()) gone(1500); }; pc.onconnectionstatechange = () => { if (!me()) return; const s = pc.connectionState; if (s === 'connected') clearTimeout(this.gone); else if (s === 'failed') gone(0); else if (s === 'disconnected') gone(6000); };
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 10000); this.stop();
-    const L = await Promise.race([models(), wait(4000).then(() => [])]), brain = modelFor('best'), list = L.length ? TALK.filter(m => L.includes(m)) : TALK; let r = null, fail = new CloudError('upstream_model', { model: TALK[0] });
-    for (const model of list) {
-      const body = { sdp: pc.localDescription.sdp, session: await this.make({ model, brain, past }) }, go = () => api('/v1/live', { body, signal: this.gate.signal });
+    const L = await Promise.race([models(), wait(4000).then(() => [])]), brain = modelFor('best'), list = L.length ? TALK.filter(m => L.includes(m)) : TALK; let r = null, plain = false, fail = new CloudError('upstream_model', { model: TALK[0] });
+    for (let i = 0; i < list.length; i++) {
+      const model = list[i], body = { sdp: pc.localDescription.sdp, session: await this.make({ model, brain, past, plain }) }, go = () => api('/v1/live', { body, signal: this.gate.signal });
       try { r = await go().catch(async e => { const old = e.id || (force && ls.get()?.id); if (e.code !== 'conflict' || !force || !old) throw e; await api(`/v1/live/${old}/end`, { body: {}, wait: 20000 }); return go(); }); this.model = model; break; }
-      catch (e) { fail = e; if (e.code !== 'upstream_model') break; } // 建立成功就收費，所以除了「沒有這個模型」之外不自動再試
+      catch (e) { fail = e; if (e.code === 'bad_request' && /service_tier/.test(e.param || '') && !plain) { plain = true; i--; continue; } if (e.code !== 'upstream_model') break; } // 建立成功就收費，所以除了「沒有這個模型」和「用不到加速通道」之外不自動再試
     }
     if (!r) throw fail; this.id = r.id; this.now = 0; this.keep(); if (this.over) this.book(); this.stop(); // 剛接通就叫停：也要報結束
     await pc.setRemoteDescription({ type: 'answer', sdp: r.sdp }); this.stop(); this.turn('waiting');

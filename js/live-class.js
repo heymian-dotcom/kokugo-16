@@ -103,8 +103,8 @@ const bub = (x, i) => x.photo ? html`<div class="me" id="lv-s${i}">${photoHtml(x
 const photoHtml = p => p.busy ? html`<span class="think">老師在看你影低的筆記</span>` : p.err ? html`${p.err}` : html`<span class="note">影低的筆記，AI 讀到：</span><br><span lang="ja">${p.text}</span>${p.points.map(v => html`<br><s lang="ja">${v.quote}</s> → <b class="red" lang="ja">${v.fix}</b>　${v.why}`)}`;
 const feedHtml = () => html`${C.link.log.map(bub)}`;
 function statusHtml() {
-  const s = C.link.state, on = s === 'on', left = C.plan.mins * 60 - C.link.ms / 1000, open = on && !C.link.muted && !C.away && C.mic === 'ok';
-  return html`<span class="rec">${open ? html`<i></i>` : ''}<span id="lv-now" role="status">${on ? (C.away ? '你離開了畫面' : C.link.muted ? '已靜音' : C.think ? '老師在查' : open ? '收音中' : '沒有收音') : STATE[s] || ''}</span></span><meter id="lv-v" min="0" max="1" aria-label="你的音量" ${open ? '' : raw('hidden')}></meter><span class="grow"></span><span class="num" id="lv-t">${C.link.ms ? clock(left) : ''}</span>`;
+  const s = C.link.state, on = s === 'on', left = rest(C), open = on && !C.link.muted && !C.away && C.mic === 'ok';
+  return html`<span class="rec">${open ? html`<i></i>` : ''}<span id="lv-now" role="status">${on ? (C.away ? '你離開了畫面' : C.link.muted ? '已靜音' : C.think ? thinking(C) : open ? '收音中' : '沒有收音') : STATE[s] || ''}</span></span><meter id="lv-v" min="0" max="1" aria-label="你的音量" ${open ? '' : raw('hidden')}></meter><span class="grow"></span><span class="num" id="lv-t">${C.link.ms ? clock(left) : ''}</span>`;
 }
 const clock = left => `${left >= 0 ? '還有' : '超時'} ${mmss(left * 1000)}`;
 function barHtml() {
@@ -114,6 +114,7 @@ function barHtml() {
   ${b('mute', C.link.muted ? '開咪' : '靜音', `aria-pressed="${C.link.muted}"`)}${b('cam', C.cam ? '關鏡頭' : '鏡頭', `aria-pressed="${!!C.cam}"`)}${b('typing', '打字', `aria-pressed="${C.typing}"`)}<button class="pri kt" data-act="live.end" ${raw(armed('live.end') ? 'data-was="下課"' : '')}>${C.link.state === 'on' || C.link.state === 'lost' ? armed('live.end') ? '確定下課' : '下課' : C.link.state === 'closing' ? '等一等' : '取消'}</button></div>`;
 }
 /** 寫作單元的口試：考的是學生自己的稿，不顯示範文 */
+const thinking = c => { const s = c.since ? Math.floor((Date.now() - c.since) / 5000) * 5 : 0; return s ? `老師在想（${s} 秒）` : '老師在想'; };
 const bare = p => p.type === 'shimon' && p.unit?.mode === 'write';
 function textHtml() {
   const p = C.plan, m = p.unit; if (!m) return ''; if (bare(p)) return html`<div class="ans"><p class="note">${p.topic ? '你交給考官的內容' : '考官會先請你說出題目和要旨。可以把自己的稿放在手邊，但不要照讀。'}</p>${p.topic ? html`<p lang="ja" style="white-space:pre-wrap">${p.topic}</p>` : ''}</div>`; if (m.mode === 'full') return body(C.data, { id: m.text, part: C.part, title: m.title, g: p.g, y: p.y, words: m.words });
@@ -201,10 +202,14 @@ function begin(force) {
 addEventListener('popstate', () => { if (!C || C.go || !C.held) return; history.pushState({ lv: 1 }, ''); toast('課堂還未完，離開就會下課。', { act: 'live.leave', arg: '-back', label: '下課並離開' }); });
 const cueOf = (c, k, ...a) => { if (C === c && c.link.live) cue(k, ...a); };
 async function wake(c) { try { c.lock = await navigator.wakeLock?.request('screen'); if (C !== c) c.lock?.release(); } catch { /* 不支援就算了 */ } }
+/** 還剩幾秒。老師思考的時間不算入課時，但一節最長 58 分鐘（後端到 60 分鐘會強制結束） */
+const rest = c => Math.min(c.plan.mins * 60 + (c.pause || 0), 3480) - c.link.ms / 1000, THINK = 600;
 /** 每秒一次：時鐘、沉默、超時 */
 function tick(c) {
-  if (C !== c || !c.link.live) return; const now = Date.now(), T = c.link.log, me = [...T].reverse().find(x => x.me), it = [...T].reverse().find(x => !x.me), left = c.plan.mins * 60 - c.link.ms / 1000, once = (k, f) => { if (!c.told.has(k)) { c.told.add(k); f(); } }, e = $('#lv-t'); if (e) e.textContent = clock(left);
+  if (C !== c || !c.link.live) return; const now = Date.now(), T = c.link.log, me = [...T].reverse().find(x => x.me), it = [...T].reverse().find(x => !x.me), left = rest(c), once = (k, f) => { if (!c.told.has(k)) { c.told.add(k); f(); } }, e = $('#lv-t'); if (e) e.textContent = clock(left);
   if (now % 10000 < 1000) backup(c);
+  // 老師在想：不算沉默，不催學生，也不當作沒有人。超過十分鐘當作出了問題，照常計時
+  if (c.think) { c.since ||= now; if (now - c.since < THINK * 1000) { c.pause = (c.pause || 0) + 1; c.poke = c.poke2 = now; const e = $('#lv-now'); if (e && !c.link.muted && !c.away) e.textContent = thinking(c); } } else c.since = 0;
   const calm = now - Math.max(me?.at || 0, it?.at || 0) > 1200; // 有人在說話時不插話
   if (c.bye || c.away) return; if (calm && left <= 300 && left > 180 && c.plan.mins > 10) once('5', () => cueOf(c, 'left', 5)); if (calm && left <= 120) once('2', () => cueOf(c, 'left', 2)); if (left <= (calm ? -90 : -150)) once('over', () => { cueOf(c, 'over'); finishSoon(c, 9000); });
   // 沉默：輪到學生而未開口。按「等一等」就多等兩分鐘；第二次之後不再出聲，太久就下課

@@ -136,7 +136,7 @@ Delegate to the backend when:
 ${when.map(x => '- ' + x).join('\n')}
 Do not delegate when:
 - あいさつ、聞き返し、本文を見ればすぐ答えられるとき。
-裏方に渡している間は黙って待つ。「少々お待ちください」と言わない。結果を想像して先に言わない。裏方の返事が「準備できました」だけなら、それは合図なので声に出さず、次へ進む。
+裏方はじっくり考えるので、返事まで一分以上かかることがある。その間は黙って待つ。「少々お待ちください」と言わない。催促も言い直しもせず、もう一度頼み直さない。学習者に「まだですか」と聞かれたら、「今、考えています」とだけ答える。結果を想像して先に言わない。裏方の返事が「準備できました」だけなら、それは合図なので声に出さず、次へ進む。
 `;
 
 // —— 每種課文的教法 ——
@@ -332,10 +332,11 @@ export const tools = kinds => [
 const say = (role, text) => ({ type: 'message', role, content: [{ type: role === 'assistant' ? 'output_text' : 'input_text', text }] });
 const ALLOWED = ['session.close', 'session.instructions.append', 'session.thinking.append', 'session.commentary.append', 'session.input_audio.mute', 'session.input_audio.unmute', 'response.item.create', 'response.create'];
 /**
+ * 裏方按擁有者要求用 Live 接口容許的最高強度 xhigh（沒有 max）；priority 就是加速通道，plain 時不要求。
  * p：教案；model／brain：語音和裏方的模型；past：斷線前的逐字稿 [{me, t}]，有就是重連。
  * 裏方只有 gpt-6.3-astra 聽得到聲音，其他模型不可以要求附上錄音。
  */
-export function sessionOf(p, { model, brain, past, board } = {}) {
+export function sessionOf(p, { model, brain, past, board, plain } = {}) {
   const input = [], karte = p.karte.length > 2400 ? p.karte.slice(0, 2400) + '\n>>>' : p.karte; if (karte) input.push(say('developer', karte));
   if (past?.length) {
     let room = LIMIT.input - 1200, k = past.length; while (k > 0 && (room -= est(past[k - 1].t) + 8) > 0) k--; const L = past.slice(Math.max(k, past.length - 100)).map(x => say(x.me ? 'user' : 'assistant', x.t.slice(0, 1500)));
@@ -344,7 +345,7 @@ export function sessionOf(p, { model, brain, past, board } = {}) {
   const hears = /astra/.test(brain);
   return {
     model, instructions: voiceScript(p), audio: { output: { voice: VOICES[p.voice] ? p.voice : 'harema' } }, speech_eagerness: WAIT[p.wait]?.eager || 'low', input,
-    delegation: { type: 'responses', acknowledgement_delay_ms: 800, responses: { model: brain, ...(hears ? { include_input_audio: true } : {}), instructions: backScript(p) + (karte ? '\n' + karte : ''), reasoning: { effort: 'low' }, tool_choice: 'auto', parallel_tool_calls: false, tools: tools(p.kinds) } },
+    delegation: { type: 'responses', acknowledgement_delay_ms: 800, responses: { model: brain, ...(hears ? { include_input_audio: true } : {}), instructions: backScript(p) + (karte ? '\n' + karte : ''), reasoning: { effort: 'xhigh' }, ...(!plain && /astra|sol/.test(brain) ? { service_tier: 'priority' } : {}), tool_choice: 'auto', parallel_tool_calls: false, tools: tools(p.kinds) } },
     client: { data_channel: { allowed_client_events: ALLOWED } },
   };
 }
