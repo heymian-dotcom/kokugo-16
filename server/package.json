@@ -1,10 +1,12 @@
 {
   "name": "kokugo-16-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "main": "main.mjs",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "start": "node main.mjs",
     "dev": "node dev.mjs",
@@ -14,6 +16,7 @@
     "test:firestore": "KOKUGO_STORE=firestore node --test test/api.test.mjs test/auth.test.mjs test/live.test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@google-cloud/firestore": "9.4.1",
     "@simplewebauthn/server": "14.2.1"
   }

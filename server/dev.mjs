@@ -2,7 +2,7 @@
 //   node dev.mjs            資料放在暫存目錄，重開後仍在
 //   node dev.mjs --fresh    清空資料，由設定登入開始
 //   node dev.mjs --reset    保留資料，重新發設定碼
-// 環境變數：PORT（後端 8787）、WEB_PORT（網頁 8124）、MOCK_PORT（假 OpenAI 8788）、DEV_DIR、SETUP_CODE（固定設定碼，給自動測試用）
+// 環境變數：PORT（後端 8787）、WEB_PORT（網頁 8124）、MOCK_PORT（假 OpenAI 8788）、DEV_DIR、SETUP_CODE（固定設定碼，給自動測試用）、CLAUDE=1（連第二位老師也開着，同樣是假的）
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, rm, stat } from 'node:fs/promises';
@@ -21,7 +21,7 @@ if (process.argv.includes('--fresh')) await rm(dir, { recursive: true, force: tr
 
 const store = await fileStore(dir), owner = await store.get('auth/state'), invite = !owner || process.argv.includes('--reset'), code = process.env.SETUP_CODE || randomBytes(32).toString('base64url');
 const cfg = loadConfig({
-  STORE: 'file:' + dir, ORIGIN: site, RP_ID: 'localhost', OPENAI_API_KEY: 'sk-mock', SERVER_SECRET: 'local-development-only-local-development-only', OPENAI_BASE: `http://127.0.0.1:${MOCK}`, PORT: String(API),
+  STORE: 'file:' + dir, ORIGIN: site, RP_ID: 'localhost', OPENAI_API_KEY: 'sk-mock', SERVER_SECRET: 'local-development-only-local-development-only', OPENAI_BASE: `http://127.0.0.1:${MOCK}`, ...(process.env.CLAUDE && { ANTHROPIC_API_KEY: 'sk-ant-mock', ANTHROPIC_BASE: `http://127.0.0.1:${MOCK}` }), PORT: String(API),
   ...(invite && { SETUP_HASH: createHash('sha256').update(code).digest('hex'), SETUP_UNTIL: String(Math.floor(Date.now() / 1000) + 3600) }),
 });
 const mock = await createMock({ port: MOCK, pace: 12 }), back = await start({ ...cfg, loose: true }, { store, host: '127.0.0.1' });

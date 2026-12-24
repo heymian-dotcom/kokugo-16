@@ -1,6 +1,7 @@
 import { api, onCloud, CloudError } from './cloud.js';
 import { cures } from './ai-ui.js';
 import { hash } from './dom.js';
+import { CLAUDE, CLAUDE_MSG, canSwap, claudeBody, fit, forGpt } from './claude.js';
 // AI 核心：選模型、串流、工具往返、聲音、圖像、錄音、影相。約定見 server/DESIGN.md 第 3 節。
 // 模型輸出一律是不可信文字，要經 html`` 或 textContent 才可以放上畫面。
 
@@ -23,6 +24,9 @@ try { no = JSON.parse(localStorage.getItem(NO_KEY) || '{}'); } catch { /* 當作
 const denied = m => (no[m] || 0) > Date.now();
 /** 對照帳戶可用的模型；問不到就照預設次序試 */
 export const models = () => asked ||= api('/v1/models', { wait: 20000 }).then(L => { have = Array.isArray(L) && L.length ? new Set(L) : null; return have ? [...have] : []; }).catch(() => { asked = null; return []; });
+/** 後端有沒有接上第二位老師 Claude。hasClaude 是現在知道的；claudeReady 會先問清楚 */
+export const hasClaude = () => !!have?.has(CLAUDE);
+export const claudeReady = () => models().then(hasClaude);
 const choices = role => { const L = MODELS[role] || [role]; const ok = L.filter(m => (!have || have.has(m)) && !denied(m)); return [...ok, ...L.filter(m => !ok.includes(m))]; };
 /** 這個角色現在會用哪個模型 */
 export const modelFor = role => choices(role)[0];
@@ -52,13 +56,15 @@ const MSG = {
 const SET = 'https://platform.openai.com/settings/organization/', HOW = c => ['看怎樣處理', '#aitest-' + c], CURE = { budget: ['調高上限', '#security'], login_required: ['重新登入', '#login'], upstream_quota: ['打開 OpenAI 帳單', SET + 'billing/overview'], upstream_verify: ['打開機構設定', SET + 'general'], upstream_region: HOW('upstream_region'), upstream_model: HOW('upstream_model'), upstream_key: HOW('upstream_key'), mic_denied: ['看怎樣打開', '#aitest-mic_denied'] };
 /** 錯誤 → 給使用者看的中文；cancelled 是空字串（自己按了取消，不用說）。下一步要去哪裏，登記在 cures，畫錯誤框時（errBox）會在下面加連結 */
 export function aiMessage(e) {
+  const own = e?.by === 'claude' && Object.hasOwn(CLAUDE_MSG, e.code) && CLAUDE_MSG[e.code]; if (own) { if (own[1]) cures.set(own[0], own.slice(1)); return own[0]; }
   const c = e?.code, t = c === 'rate_limited' && e.retry > 0 ? `問得太頻密，${e.retry < 90 ? Math.ceil(e.retry) + ' 秒' : Math.ceil(e.retry / 60) + ' 分鐘'}後再試。` : c === 'upstream_model' && e.model ? `你的 OpenAI 帳戶未能使用 ${e.model}。` : MSG[c === 'interrupted' && e.away ? 'away' : c] ?? '出了問題，稍後再試。';
   if (CURE[c]) cures.set(t, CURE[c]); return t;
 }
+for (const code of Object.keys(CLAUDE_MSG)) aiMessage({ code, by: 'claude' });
 for (const code of Object.keys(CURE)) aiMessage({ code }); // 存了檔的錯誤說明（例如批改到一半停了），重新打開時也認得
 /** 串流開始後的上游錯誤碼 → 本站的錯誤碼 */
 function upstream(err = {}) {
-  const c = String(err.code || err.type || ''), code = /^(upstream_|budget)/.test(c) ? c : c === 'stream_cut' ? 'interrupted' : /rate_limit|slow_down|overloaded/.test(c) ? 'upstream_busy' : /credit|billing|spend_limit|usage_limit|quota/.test(c) ? 'upstream_quota' : /policy|invalid_prompt|moderation/.test(c) ? 'upstream_refused' : /model_not_found/.test(c) ? 'upstream_model' : /image/.test(c) ? 'bad_image' : /audio/.test(c) ? 'bad_audio' : 'upstream_error';
+  const c = String(err.code || err.type || ''), code = /^(upstream_|budget)/.test(c) ? c : c === 'stream_cut' ? 'interrupted' : c === 'bad_output' ? 'bad_json' : /rate_limit|slow_down|overloaded/.test(c) ? 'upstream_busy' : /credit|billing|spend_limit|usage_limit|quota/.test(c) ? 'upstream_quota' : /policy|invalid_prompt|moderation/.test(c) ? 'upstream_refused' : /model_not_found/.test(c) ? 'upstream_model' : /image/.test(c) ? 'bad_image' : /audio/.test(c) ? 'bad_audio' : 'upstream_error';
   return new CloudError(code, { message: c, model: err.model });
 }
 
@@ -86,11 +92,11 @@ const wait = (ms, signal) => new Promise((ok, bad) => { const stop = () => { cle
 const QUIET = 150000; // 模型深思時可以幾分鐘沒有一個字，但後端每 15 秒會送一行註解；連註解也沒有就是斷了
 
 /** 送一次，讀到終結事件為止 */
-async function once(req, { signal, onText, onStep }) {
+async function once(req, { signal, onText, onStep, path = '/v1/respond' }) {
   const ac = new AbortController(), stop = () => ac.abort(); let quiet, late = false, away = document.hidden; const left = () => { away ||= document.hidden; }; signal?.addEventListener('abort', stop, { once: true }); if (signal?.aborted) throw new CloudError('cancelled'); document.addEventListener('visibilitychange', left);
   const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { late = true; ac.abort(); }, QUIET); };
   try {
-    alive(); const r = await api('/v1/respond', { body: req, raw: true, signal: ac.signal });
+    alive(); const r = await api(path, { body: req, raw: true, signal: ac.signal });
     const items = [], side = new Set(), parts = new Map(); let end = null, refusal = '';
     for await (const e of events(r.body, alive)) {
       const t = e.type;
@@ -120,32 +126,38 @@ async function once(req, { signal, onText, onStep }) {
  * system：固定的人設與準則（放最前，夠長就設快取斷點）；context：今次才有的背景（日期、學生近況）；input：字串，或 Responses 格式的陣列。
  * schema：JSON schema（自動補成 strict），結果在 json；tools：function 工具（只要 name、description、parameters）或 {type:'web_search'}。
  * onText({text, delta})：文字逐步出現；onStep({kind:'search'|'tool', name})：正在做甚麼；onTool(name, args)：執行工具，傳回字串或物件。
- * 傳回 {text, json, cites:[{url,title}], usage, model, history, cut}。history 可直接接上下一輪 input；cut：純文字未寫完就到了長度上限。
+ * by:'claude'：請第二位老師 Claude 做。未接上或做不到時由 GPT 代替，結果的 by 說明最後是誰（'claude' 或 'gpt'），swap 是代替的原因；only:true 就不代替，直接報錯。
+ * 傳回 {text, json, cites:[{url,title}], usage, model, history, cut, by}。history 可直接接上下一輪 input；cut：純文字未寫完就到了長度上限。
  */
-export const respond = o => during(() => answer(o));
-async function answer({ task = 'chat', model = 'main', effort = 'medium', system, context, input, schema, name = 'answer', tools, choice, verbosity, onText, onStep, onTool, signal, max = 32000, steps = 8 }) {
+export const respond = o => during(() => o.by === 'claude' ? second(o) : answer(o));
+async function second({ only, ...o }) {
+  const gpt = swap => answer({ ...o, by: '', input: forGpt(o.input) }).then(r => ({ ...r, swap }));
+  if (!await claudeReady()) { if (only) throw new CloudError('no_claude', { by: 'claude' }); return gpt('no_claude'); }
+  try { return await answer(o); } catch (e) { e.by = 'claude'; if (only || o.signal?.aborted || !canSwap(e)) throw e; return gpt(e.code); }
+}
+async function answer({ by, task = 'chat', model = 'main', effort = 'medium', system, context, input, schema, name = 'answer', tools, choice, verbosity, onText, onStep, onTool, signal, max = 32000, steps = 8 }) {
   const dev = (text, mark) => ({ role: 'developer', content: [{ type: 'input_text', text, ...(mark ? { prompt_cache_breakpoint: { mode: 'explicit' } } : {}) }] });
   const head = []; if (system) head.push(dev(system, system.length > 1200)); if (context) head.push(dev(context)); // 前綴少於 1,024 tokens 不能快取
   const talk = typeof input === 'string' ? [{ role: 'user', content: input }] : [...input], usage = { input_tokens: 0, output_tokens: 0 };
   const kit = tools?.map(t => t.type && t.type !== 'function' ? t : { type: 'function', strict: true, ...t, parameters: tight(t.parameters || { type: 'object', properties: {} }) });
-  const plain = task === 'selftest'; let push = plain ? effort : FULL[effort] || effort, room = plain ? max : Math.max(max, ROOM[push] || 0); // 自我測試只看通不通
+  const plain = task === 'selftest'; const claude = by === 'claude'; let push = plain && !claude ? effort : claude ? 'max' : FULL[effort] || effort, room = claude ? 128000 : plain ? max : Math.max(max, ROOM[push] || 0); // 自我測試只看通不通
   const long = !!kit || talk.length > 2; let use = null; if (!have) models(); // 不等它：第一次先照預設，沒有權限時會自動換
   for (let step = 0; ; step++) {
-    const last = kit && step >= steps, call = m => once({
+    const last = kit && step >= steps, call = m => claude ? once(claudeBody({ task, system, context, input: talk, schema: schema && tight(schema), tools: kit, last, effort: push, max: room }), { signal, onText, onStep, path: '/v1/claude' }) : once({
       task, model: m, input: [...head, ...talk], reasoning: { effort: push === 'none' && /astra|sol/.test(m) ? 'low' : push }, max_output_tokens: room, ...(!plain && !slow && /astra|sol/.test(m) ? { service_tier: 'fast' } : {}), prompt_cache_options: { mode: long ? 'implicit' : 'explicit' },
       text: { ...(verbosity ? { verbosity } : {}), format: schema ? { type: 'json_schema', name, strict: true, schema: tight(schema) } : { type: 'text' } },
       ...(kit ? { tools: kit, tool_choice: last ? 'none' : choice && !step ? choice : 'auto', ...(kit.some(t => t.type === 'web_search') ? { include: ['web_search_call.action.sources'] } : {}) } : {}),
     }, { signal, onText, onStep });
     let r = null, fail = null;
-    for (const m of use ? [use] : choices(model)) { // 對話中途不換模型：推理記錄只有同一個模型讀得到
+    for (const m of claude ? [CLAUDE] : use ? [use] : choices(model)) { // 對話中途不換模型：推理記錄只有同一個模型讀得到
       for (let n = 0, eased = false; ; n++) {
         const t0 = Date.now(); try { r = await call(m); if (r.why === 'max_output_tokens' && !plain && !eased && STEP[push]) { eased = true; push = STEP[push]; r = null; continue; } use = m; if (no[m]) { delete no[m]; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ } } break; } // 開通了權限就即時用回
         catch (e) {
           fail = e; if (e.code === 'bad_request' && e.param === 'service_tier' && !slow) { slow = true; continue; }
-          if (['interrupted', 'timeout'].includes(e.code) && !e.away && Date.now() - t0 > LONG && !plain && !eased && STEP[push]) { eased = true; push = STEP[push]; continue; }
+          if (['interrupted', 'timeout'].includes(e.code) && !e.away && Date.now() - t0 > (claude ? 6 : 1) * LONG && !plain && !eased && STEP[push]) { eased = true; push = STEP[push]; continue; }
           if (n < 2 && e.status && (e.code === 'upstream_busy' || e.code === 'rate_limited' && e.retry <= 10)) { await wait(Math.max(e.retry || 0, 2 ** n) * 1000 + Math.random() * 500, signal); continue; } break; } // 只在串流未開始時重試
       }
-      if (r) break; if (fail.code !== 'upstream_model') throw fail; no[m] = Date.now() + DAY; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ }
+      if (r) break; if (claude || fail.code !== 'upstream_model') throw fail; no[m] = Date.now() + DAY; try { localStorage.setItem(NO_KEY, JSON.stringify(no)); } catch { /* 只記在這次打開 */ }
     }
     if (!r) throw fail;
     for (const k of Object.keys(usage)) usage[k] += r.usage[k] || 0; talk.push(...r.output);
@@ -154,10 +166,10 @@ async function answer({ task = 'chat', model = 'main', effort = 'medium', system
       const outs = await Promise.all(r.calls.map(async c => { let v; onStep?.({ kind: 'tool', name: c.name }); try { v = await onTool(c.name, JSON.parse(c.arguments || '{}')); } catch (e) { v = { error: String(e?.message || e?.code || 'failed').slice(0, 200) }; } return { type: 'function_call_output', call_id: c.call_id, output: typeof v === 'string' ? v : JSON.stringify(v ?? null) }; }));
       if (signal?.aborted) throw new CloudError('cancelled'); talk.push(...outs); continue;
     }
-    let json; if (schema) { if (r.why) throw new CloudError('incomplete'); try { json = JSON.parse(r.text); } catch { throw new CloudError(r.text ? 'bad_json' : 'empty'); } }
+    let json; if (schema) { if (r.why) throw new CloudError('incomplete'); try { json = JSON.parse(r.text); } catch { throw new CloudError(r.text ? 'bad_json' : 'empty'); } if (claude) { const f = fit(json, schema); if (f.short) throw new CloudError('bad_json'); json = f.json; } }
     if (!r.text.trim()) throw new CloudError(r.why ? 'incomplete' : 'empty');
     const seen = new Set(), cites = r.marks.filter(a => a.type === 'url_citation' && /^https?:\/\//i.test(a.url) && !seen.has(a.url) && seen.add(a.url)).map(a => ({ url: a.url, title: String(a.title || a.url), start: a.start_index, end: a.end_index }));
-    return { text: r.text, json, cites, usage, model: use, history: talk, cut: !!r.why };
+    return { text: r.text, json, cites, usage, model: use, history: talk, cut: !!r.why, by: claude ? 'claude' : 'gpt' };
   }
 }
 

@@ -54,8 +54,8 @@ export async function lab(base) { // base: 埠號起點
 }
 /** 在瀏覽器攔截 /v1/respond：f(body) 傳回物件（JSON）、字串（文字）或 undefined（交給假 OpenAI）；也可傳 {status, error} 之外的 {__error:code} */
 export async function brain(L, c, f) {
-  const seen = []; await c.route(new RegExp(`:${L.API}/v1/respond`), async r => {
-    if (r.request().method() !== 'POST') return r.continue(); const b = JSON.parse(r.request().postData()); seen.push(b); let v = await f(b, seen.length); if (v === undefined) return r.continue(); const cors = { 'Access-Control-Allow-Origin': `http://localhost:${L.WEB}`, Vary: 'Origin' };
+  const seen = []; await c.route(new RegExp(`:${L.API}/v1/(respond|claude)`), async r => {
+    if (r.request().method() !== 'POST') return r.continue(); const b = JSON.parse(r.request().postData()); if (r.request().url().endsWith('/claude')) { b.claude = true; b.text = { format: { name: b.schema ? 'claude' : '' } }; } seen.push(b); let v = await f(b, seen.length); if (v === undefined) return r.continue(); const cors = { 'Access-Control-Allow-Origin': `http://localhost:${L.WEB}`, Vary: 'Origin' };
     if (v?.__error) return r.fulfill({ status: 502, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ error: { code: v.__error, message: 'x' } }) });
     if (v?.__wait) { await L.wait(v.__wait); v = v.v; } const text = typeof v === 'string' ? v : JSON.stringify(v), msg = { id: 'm', type: 'message', role: 'assistant', phase: 'final_answer', content: [{ type: 'output_text', text, annotations: [] }] }, ev = x => `data: ${JSON.stringify(x)}\n\n`;
     let s = ''; for (let i = 0; i < text.length; i += 40) s += ev({ type: 'response.output_text.delta', output_index: 0, content_index: 0, delta: text.slice(i, i + 40) });

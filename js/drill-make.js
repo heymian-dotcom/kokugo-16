@@ -128,10 +128,10 @@ async function sane(q, M) {
 /** 顯示給人（或審題老師）看的句子 */
 export const blank = q => q.t === '短文' ? q.wago ? q.s : `「${q.w}」（${q.zh}）　例：${q.s}` : q.t === '讀音' || q.t === '同形異義' ? q.s.replace(q.g, () => `【${q.g}】`) : q.t === '改錯' ? q.s.replace(q.g, () => `【${q.x}】`) : q.s.replace(q.g, () => `＿＿${q.b ? `（${q.b}）` : ''}`);
 const ABCD = ['A', 'B', 'C', 'D'];
-/** 另一位老師不看答案做一次。傳回留下的題目 */
+/** 另一位老師（有 Claude 就由它）不看答案做一次。傳回留下的題目 */
 async function solve(L, signal) {
   const { json } = await respond({
-    task: 'drill', model: 'main', effort: 'medium', signal, name: 'solve',
+    by: 'claude', task: 'drill', model: 'main', effort: 'medium', signal, name: 'solve',
     schema: obj({ answers: list(obj({ n: { type: 'integer', description: '題號' }, ok: list(one(ABCD), 4, '放進句子後文法和意思都成立的選項，全部列出；讀音題給空陣列'), readings: list(s(), 4, '讀音題：這一句裏可以接受的平假名讀音，最合適的放第一；其他題型給空陣列'), flaw: s('題目本身壞了才寫（沒有正確選項、句子不通、改錯題的劃線部分其實沒有錯），否則留空') })) }),
     system: `你是日本高中的國語科教師，負責審題。下面的題目沒有附答案，請逐題獨立作答。
 審題的重點是找出「不止一個答案」的題目：把每個選項都放進句子讀一次，凡是母語者會接受的全部列出，不要只列最好的一個；但只是勉強看得懂、母語者不會這樣說的，不要列。【】是劃線部分，＿＿是空格。同形異義題要按這一句的意思選。${DATA}`,

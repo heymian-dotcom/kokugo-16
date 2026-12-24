@@ -2,7 +2,7 @@
 """AI 老師後端的安裝和管理程式，在 Google Cloud Shell 執行。只用 Python 標準庫。
 
 每一步都先查再做，所以中途斷線後，重新執行同一行指令就會接着做。
-OpenAI 金鑰只在記憶體內停留，經 stdin 交給 Secret Manager，不會寫入檔案或命令列。
+OpenAI 和 Claude 的金鑰只在記憶體內停留，經 stdin 交給 Secret Manager，不會寫入檔案或命令列。
 """
 
 import argparse
@@ -34,8 +34,12 @@ NAME = "kokugo-ai"
 BUILDER = "kokugo-ai-build"
 DB = "kokugo"
 KEY = "kokugo-ai-openai"
+CLAUDE_KEY = "kokugo-ai-anthropic"  # 可選；沒有它，全部功能由 GPT 做
 SALT = "kokugo-ai-secret"
 OPENAI = "https://api.openai.com"
+ANTHROPIC = "https://api.anthropic.com"
+CLAUDE = "claude-opus-5-6"
+CLAUDE_KEYS = "https://platform.claude.com/settings/keys"
 COUNTRIES = "https://developers.openai.com/api/docs/supported-countries"
 CONSOLE = "https://console.cloud.google.com/"
 APIS = (
@@ -54,6 +58,7 @@ URL = f"https://{NAME}-{NUMBER}.{REGION}.run.app"
 USAGE = """不加任何參數就會出現選單。可用的參數：
   --update        更新到最新版本，登入和資料不變
   --key           更換 OpenAI 金鑰
+  --claude        加入或更換 Claude 金鑰，同時更新後端
   --reset         重新設定登入，保留學習記錄
   --limit 美元    更改每月 AI 費用上限
   --status        檢查狀態，不作改動
@@ -97,7 +102,8 @@ def ask(prompt):
             return unicodedata.normalize("NFKC", text).strip().lower()
         say("\x1b[3J\x1b[2J\x1b[H金鑰貼錯了位置，剛才顯示了在畫面上，所以已經清除畫面。")
         say("為安全起見，請當這條金鑰已經外洩：到 https://platform.openai.com/api-keys 刪除它，再建立新的。")
-        say("金鑰只可以貼在「OpenAI 金鑰（不會顯示）：」後面。現在請回答剛才的問題。\n")
+        say("Claude 金鑰的話，到 " + CLAUDE_KEYS)
+        say("金鑰只可以貼在寫着「金鑰（不會顯示）：」那一行的後面。現在請回答剛才的問題。\n")
 
 
 def confirm(prompt):
@@ -288,6 +294,7 @@ class Cloud:
             source=(meta.get("labels") or {}).get("source", ""),
             env={e["name"]: e.get("value") or "" for e in env},
             key=str(refs.get("OPENAI_API_KEY", {}).get("key", "")),
+            claude=str(refs.get("ANTHROPIC_API_KEY", {}).get("key", "")),
             salt=str(refs.get("SERVER_SECRET", {}).get("key", "")),
         )
 
@@ -376,6 +383,8 @@ class Cloud:
             ("secrets", SALT, run, "roles/secretmanager.secretAccessor", "--condition=None"),
             ("storage buckets", "gs://" + bucket, run, "roles/storage.objectAdmin"),
         ]
+        if self.versions(CLAUDE_KEY):
+            rules.append(("secrets", CLAUDE_KEY, run, "roles/secretmanager.secretAccessor", "--condition=None"))
         for kind, target, member, role, *more in rules:
             # 剛建立的服務帳戶要過一會才找得到。
             self.g(*kind.split(), "add-iam-policy-binding", target, member, "--role=" + role, *more,
@@ -389,12 +398,16 @@ class Cloud:
 
     def deploy(self, bucket):
         now, source = self.service(), fingerprint()
-        pins = f"OPENAI_API_KEY={KEY}:{self.versions(KEY)[0]},SERVER_SECRET={SALT}:{self.versions(SALT)[0]}"
+        claude = (self.versions(CLAUDE_KEY) or [""])[0]
+        extra = lambda v: f",ANTHROPIC_API_KEY={CLAUDE_KEY}:{v}" if v else ""  # noqa: E731
+        pins = f"OPENAI_API_KEY={KEY}:{self.versions(KEY)[0]},SERVER_SECRET={SALT}:{self.versions(SALT)[0]}{extra(claude)}"
+        # 在控制台停用了 Claude 金鑰的話，要同時解除連結，否則新版本啟動不了。
+        put = ["--update-secrets=" + pins, *(["--remove-secrets=ANTHROPIC_API_KEY"] if now and now.claude and not claude else [])]
         env = f"STORE=firestore,FIRESTORE_DB={DB},BUCKET={bucket},ORIGIN={SITE},RP_ID={SITE.split('//')[1]}"
         if now and now.works and now.source == source:
             say("後端程式沒有改動，不用重新建置")
-            if pins != f"OPENAI_API_KEY={KEY}:{now.key},SERVER_SECRET={SALT}:{now.salt}":
-                self.update("--update-secrets=" + pins, what="未能更新金鑰", note="更新")
+            if pins != f"OPENAI_API_KEY={KEY}:{now.key},SERVER_SECRET={SALT}:{now.salt}{extra(now.claude)}":
+                self.update(*put, what="未能更新金鑰", note="更新")
             return self.service()
         say("建置和部署後端（約需 3 至 6 分鐘）")
         args = (
@@ -404,7 +417,7 @@ class Cloud:
             "--no-cpu-throttling",  # 回應完結後還要記帳和結束逾時的語音課
             "--service-account=" + self.actor,
             f"--build-service-account=projects/{self.project}/serviceAccounts/{self.builder}",
-            "--update-env-vars=" + env, "--update-secrets=" + pins, "--update-labels=app=kokugo,source=" + source,
+            "--update-env-vars=" + env, *put, "--update-labels=app=kokugo,source=" + source,
         )
         full = [*args, "--quiet", "--format=json", "--project=" + self.project]
         for last in (False, True) if self.fresh else (True,):
@@ -586,25 +599,69 @@ def hidden(prompt):
     return re.sub(r"\x1b\[20[01]~|\s", "", text)
 
 
-def new_key():
-    say("\n請貼上 OpenAI 金鑰（sk- 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。")
-    say("還沒有金鑰的話，在這裏建立：https://platform.openai.com/api-keys")
+def try_claude(key):
+    """直接問 Anthropic 這條金鑰看不看得到要用的模型，不收費。同樣不顯示原文。"""
+    code, _, body = http(f"{ANTHROPIC}/v1/models/{CLAUDE}", x_api_key=key, anthropic_version="2023-06-01")
+    error = (body or {}).get("error") or {}
+    detail = f"{error.get('type')} {error.get('message')}".lower()
+    if code == 200:
+        return "ok", "", ()
+    if code == 401:
+        return "bad", f"Anthropic 不接受這條金鑰。可能貼漏了字，或者金鑰已被刪除。請重新複製，或者建立新的：\n{CLAUDE_KEYS}", ()
+    if code == 404:
+        return "unsure", "金鑰有效，但帳戶看不到 Claude Opus 5.6。如果機構設定了不保留資料，要改成保留 30 天才可以用。", ()
+    if code == 403 and re.search(r"country|region|territory|location|request not allowed", detail):
+        return "unsure", "Anthropic 沒有接受這部 Cloud Shell 的連線，可能是地區限制，所以未能核對金鑰。支援地區名單：\nhttps://www.anthropic.com/supported-countries", ()
+    if code == 403:
+        return "bad", f"這條金鑰的權限不足。請建立另一條：\n{CLAUDE_KEYS}", ()
+    if code == 429:
+        return "unsure", "Anthropic 表示要求太頻密，暫時未能核對金鑰。", ()
+    return "unsure", f"暫時連不上 Anthropic（代碼 {code}），未能核對金鑰。", ()
+
+
+def paste(name, link, wrong, test, good):
+    """在不顯示輸入的情況下讀一條金鑰，核對過才回傳。wrong(key)：不像這種金鑰的原因，像就回空字串。"""
+    say(f"還沒有金鑰的話，在這裏建立：{link}")
     for _ in range(5):
-        key = hidden("OpenAI 金鑰（不會顯示）：")
+        key = hidden(f"{name} 金鑰（不會顯示）：")
         key = re.sub(r"^(sk-.{16,}?)\1+$", r"\1", key)  # 畫面沒有反應，很多人會貼兩次
-        if not re.fullmatch(r"sk-[\x21-\x7e]{16,400}", key):
-            say("這不像 OpenAI 金鑰，它應該以 sk- 開頭。請重新複製整條再貼一次。")
+        bad = wrong(key)
+        if bad:
+            say(bad)
             continue
-        say("向 OpenAI 核對金鑰（不收費）")
-        state, text, have = try_key(key)
+        say(f"向 {name} 核對金鑰（不收費）")
+        state, text, have = test(key)
         if state == "ok":
             say("    金鑰有效（這一步查不到帳戶餘額）")
-            report_models(have)
+            good(have)
             return key
         say(text)
         if state == "unsure" and ask("仍然儲存這條金鑰並繼續？輸入 y 繼續，其他鍵重新輸入 > ") == "y":
             return key
-    raise Stop("試了五次都未成功。請先到 https://platform.openai.com/api-keys 核對金鑰。" + AGAIN)
+    raise Stop(f"試了五次都未成功。請先到 {link} 核對金鑰。" + AGAIN)
+
+
+def new_key():
+    def wrong(key):
+        if key.startswith("sk-ant-"):
+            return "這是 Claude 的金鑰，不是 OpenAI 的。請到 OpenAI 複製，再貼一次。"
+        return "" if re.fullmatch(r"sk-[\x21-\x7e]{16,400}", key) else "這不像 OpenAI 金鑰，它應該以 sk- 開頭。請重新複製整條再貼一次。"
+
+    say("\n請貼上 OpenAI 金鑰（sk- 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。")
+    return paste("OpenAI", "https://platform.openai.com/api-keys", wrong, try_key, report_models)
+
+
+def new_claude():
+    def wrong(key):
+        if key.startswith("sk-ant-oat"):
+            return "這是 Claude 訂閱（Pro 或 Max）的登入憑證，不是 API 金鑰，這裏不能用。請到上面的網址建立 API 金鑰。"
+        if key.startswith("sk-ant-admin"):
+            return "這是管理用的金鑰，權力太大，而且不能用來對話。請到上面的網址建立普通的 API 金鑰。"
+        return "" if re.fullmatch(r"sk-ant-api[\x21-\x7e]{16,400}", key) else "這不像 Claude 的 API 金鑰，它應該以 sk-ant-api 開頭。請重新複製整條再貼一次。"
+
+    say("\n請貼上 Claude 的 API 金鑰（sk-ant-api 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。")
+    say("Claude 的月費訂閱（Pro、Max）和 API 是分開的：這裏要用 API 金鑰，並且在 Claude Console 有餘額。")
+    return paste("Claude", CLAUDE_KEYS, wrong, try_claude, lambda _: say("    Claude Opus 5.6：可用"))
 
 
 # ---------------------------------------------------------------- QR code
@@ -708,7 +765,7 @@ def plan(cloud, unfinished):
   ・Cloud Run 服務 {NAME}　　AI 老師的後端
   ・Firestore 資料庫 {DB}　　登入資料和學習記錄
   ・Cloud Storage 儲存空間　　聲音、圖像和作業相片
-  ・Secret Manager 兩項　　　 OpenAI 金鑰和伺服器秘密
+  ・Secret Manager 兩項　　　 OpenAI 金鑰和伺服器秘密（之後可以再加 Claude 金鑰）
   ・兩個專用服務帳戶　　　　　只有運行和建置所需的權限
 
 費用（估計，以帳單為準）
@@ -761,6 +818,25 @@ def change_key(cloud, now):
     say("\n已換上新金鑰，雲端的舊金鑰已停用。請記得到 OpenAI 刪除舊金鑰：https://platform.openai.com/api-keys")
 
 
+def change_claude(cloud, now):
+    """加入或更換 Claude 金鑰。舊版本的後端不認得它，所以順便更新到最新版本。"""
+    cloud.billing()
+    key = new_claude()
+    cloud.enable()
+    cloud.put_secret(CLAUDE_KEY, key)
+    say("金鑰已存入 Secret Manager。之後不用再輸入，請讓這個畫面開着。\n")
+    keep = cloud.versions(CLAUDE_KEY)[0]
+    now = cloud.deploy(cloud.prepare())
+    if not cloud.check(now):
+        cloud.invite(now)
+    old = [v for v in cloud.versions(CLAUDE_KEY) if v != keep]
+    for v in old:
+        cloud.g("secrets", "versions", "disable", str(v), "--secret=" + CLAUDE_KEY, what="未能停用舊金鑰")
+    say("\nClaude 已經接上。打開網頁的「自我測試」，試一試「第二位老師 Claude」。\n" + PAGE + "#aitest")
+    if old:
+        say("雲端的舊金鑰已停用。請記得到 Claude Console 刪除舊金鑰：" + CLAUDE_KEYS)
+
+
 def reset(cloud, now):
     say("\n重新設定登入")
     say("  ・會發出一條新的設定連結。完成新設定的一刻，舊的 passkey、舊密碼和所有裝置的登入都會移除。")
@@ -777,13 +853,14 @@ def limit(cloud, amount=None):
     if not re.fullmatch(r"\d{1,4}(\.\d{1,2})?", str(amount)) or not 1 <= float(amount) <= 5000:
         raise Stop("上限要是 1 至 5000 之間的數字，例如 50。沒有做任何改動。")
     cloud.update(f"--update-env-vars=LIMIT_USD={amount},LIMIT_AT={int(time.time())}", what="未能更改上限", note="更新")
-    say(f"\n每月上限已改為 {amount} 美元。這是後端的估算，實際收費以 OpenAI 帳單為準。")
+    say(f"\n每月上限已改為 {amount} 美元。這是後端的估算，實際收費以 OpenAI 和 Claude 的帳單為準。")
     say("建議同時在 OpenAI 設定每月硬上限：https://platform.openai.com/settings/organization/limits")
 
 
 def status(cloud, now):
     say(f"\n網址：{now.url}" + ("" if now.url == URL else "（網頁還未連到這裏，請告訴維護者）"))
     say(f"金鑰：第 {now.key or '？'} 版")
+    say("Claude：" + (f"已接上，金鑰第 {now.claude} 版" if now.claude else "未接上，可以選「加入或更換 Claude 金鑰」"))
     say(f"程式：{'最新' if now.source == fingerprint() else '有新版本，可以選「更新」'}")
     if now.env.get("LIMIT_USD"):
         say(f"部署時設定的每月上限：{now.env['LIMIT_USD']} 美元（網頁上較後更改的優先）")
@@ -800,7 +877,7 @@ def go(argv):
     parser.add_argument("--help", action="store_true")
     parser.add_argument("--project")
     only = parser.add_mutually_exclusive_group()
-    for name in ("--update", "--key", "--reset", "--status"):
+    for name in ("--update", "--key", "--claude", "--reset", "--status"):
         only.add_argument(name, action="store_true")
     only.add_argument("--limit")
     args = parser.parse_args(argv)
@@ -811,12 +888,12 @@ def go(argv):
     cloud = Cloud().choose(args.project)
     now = cloud.service()
     if not now or not now.works:
-        if args.key or args.reset or args.limit or args.status:
+        if args.key or args.claude or args.reset or args.limit or args.status:
             raise Stop("後端還未安裝，或者上次更新未完成。請先不加參數執行一次。")
         cloud.billing()
         plan(cloud, bool(now))
         return install(cloud, now)
-    pick = next((k for k in ("update", "key", "reset", "limit", "status") if getattr(args, k)), None)
+    pick = next((k for k in ("update", "key", "claude", "reset", "limit", "status") if getattr(args, k)), None)
     if not pick:
         say("""已經安裝。請選擇：
   1　更新到最新版本（未設定登入或連結過期，也選這個）
@@ -824,8 +901,9 @@ def go(argv):
   3　重新設定登入（保留學習記錄）
   4　更改每月費用上限
   5　檢查狀態
+  6　加入或更換 Claude 金鑰（同時更新後端）
   0　離開""")
-        pick = dict(zip("12345", ("update", "key", "reset", "limit", "status"))).get(ask("輸入數字 > "))
+        pick = dict(zip("123456", ("update", "key", "reset", "limit", "status", "claude"))).get(ask("輸入數字 > "))
         if not pick:
             raise Stop("已離開，沒有做任何改動。")
     if pick == "update":
@@ -834,7 +912,7 @@ def go(argv):
     elif pick == "limit":
         limit(cloud, args.limit)
     else:
-        {"key": change_key, "reset": reset, "status": status}[pick](cloud, now)
+        {"key": change_key, "claude": change_claude, "reset": reset, "status": status}[pick](cloud, now)
 
 
 def main(argv=None):

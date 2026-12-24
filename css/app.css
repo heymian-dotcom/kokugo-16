@@ -141,7 +141,7 @@ summary::-webkit-details-marker{display:none}dialog:not([open]){display:none}dia
 /* 成績 */
 .tsu{border:2px solid var(--ink);padding:clamp(14px,3vw,28px)}.tsu h2{text-align:center;font-family:var(--jp)}.tsu td.m{text-align:center;font:600 24px/1.2 "Klee One",var(--kyo);color:var(--red);width:90px}
 .bars{display:grid;gap:8px}.bars div{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:15px}.bars i{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.bars i span{display:block;height:100%;background:var(--board)}
-.chat{display:grid;gap:10px}.chat div{padding:10px 14px;border-radius:12px;max-width:88%;white-space:pre-wrap}.chat .me{background:var(--soft);justify-self:end}.chat .cl{border:1px solid var(--line)}
+.chat{display:grid;gap:10px}.chat .who{color:var(--dim);font-weight:600;margin-bottom:-6px}.who-pick{margin-bottom:8px}.chat div{padding:10px 14px;border-radius:12px;max-width:88%;white-space:pre-wrap}.chat .me{background:var(--soft);justify-self:end}.chat .cl{border:1px solid var(--line)}
 .review{max-width:620px;margin:auto;text-align:center}.review .front{padding:34px 0 18px}.review .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.review .btns button{flex-direction:column;gap:0;padding:8px 4px}.review .btns small{color:var(--dim)}
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;gap:8px}details>summary::before{content:"＋";color:var(--red)}details[open]>summary::before{content:"－"}
 body:not(.has-cloud) .cl:not(.chat>*){display:none}body:not(.has-ai) .ai{display:none}body:not(.has-voice) .vo{display:none}body:not(.has-mic) .mic{display:none}.ng{background:var(--x2);text-decoration:underline wavy var(--red) 1.5px}

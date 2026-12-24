@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { accept } from './ws.mjs';
+import { mockClaude } from './mock-claude.mjs';
 /*
  * 假的 OpenAI，形狀按 2026 年 12 月的文件。只供測試。
  *
@@ -117,12 +118,14 @@ export async function createMock({ port = 0, host = '127.0.0.1', pace = 2, say, 
   }
   const spoken = said => ({ total_tokens: 0, input_tokens: 150, output_tokens: said.length * 4, input_token_details: { text_tokens: 150, audio_tokens: 0, cached_tokens: 0 }, output_token_details: { text_tokens: said.length, audio_tokens: said.length * 3 } });
 
+  const claude = mockClaude({ m, take, fake, put, wait });
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://x').pathname, box = []; for await (const c of req) box.push(c); const raw = Buffer.concat(box);
     let body = null; if (/json/.test(req.headers['content-type'] ?? '')) try { body = JSON.parse(raw); } catch { /* 留空 */ }
     if (path.startsWith('/__mock/')) { if (path.endsWith('next')) m.next(body); if (path.endsWith('reset')) { queue.length = log.length = 0; count.clear(); } return put(res, 200, path.endsWith('log') ? log : { ok: true }); }
     let form = null; if (/multipart/.test(req.headers['content-type'] ?? '')) form = await new Response(raw, { headers: { 'Content-Type': req.headers['content-type'] } }).formData();
     log.push({ path, method: req.method, authorized: !!req.headers.authorization, body: body ?? (form ? Object.fromEntries([...new Set(form.keys())].map(k => [k, form.getAll(k).map(v => (typeof v === 'string' ? v : { name: v.name, type: v.type, size: v.size }))])) : null) }); if (log.length > 200) log.shift();
+    if (path === '/v1/messages') return claude(req, res, body);
     if (key ? req.headers.authorization !== `Bearer ${key}` : !req.headers.authorization) return put(res, 401, ERRORS.key.json);
     const planned = take(q => q.status && (!q.path || q.path === path)); if (planned) { if (planned.delay) await wait(planned.delay); return put(res, planned.status, planned.json ?? {}, planned.headers); }
     if (path === '/v1/models') return put(res, 200, { object: 'list', data: m.models.map(id => ({ id, object: 'model', created: 1, owned_by: 'openai', shutdown_date: null })) });

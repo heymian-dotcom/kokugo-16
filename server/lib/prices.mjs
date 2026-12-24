@@ -51,3 +51,10 @@ export const imageGuess = (quality, refs, size = '') => { const [w, h] = size.sp
 export const hearingCost = seconds => n(seconds) / 60 * HEARING;
 /** 每秒：聲音、鏡頭附加 */
 export const liveRate = model => pick(LIVE, model, top(Object.values(LIVE))).map(x => x / 60);
+
+// Claude 每百萬 token：[輸入, 快取讀, 寫入 5 分鐘, 寫入 1 小時, 輸出]。2026-12 的標準價；後三個只在安全檢查改由它們回答時出現
+const CLAUDE = { 'claude-opus-5-6': [4, 0.2, 5, 8, 20], 'claude-opus-5-5': [4, 0.2, 5, 8, 20], 'claude-opus-5': [5, 0.5, 6.25, 10, 25], 'claude-opus-4-8': [5, 0.5, 6.25, 10, 25] };
+function claudeTok(model, u) { const [i, r, w5, w1, o] = pick(CLAUDE, model, top(Object.values(CLAUDE))), w = n(u.cache_creation_input_tokens), h = Math.min(w, n(u.cache_creation?.ephemeral_1h_input_tokens)); return (n(u.input_tokens) * i + n(u.cache_read_input_tokens) * r + (w - h) * w5 + h * w1 + n(u.output_tokens) * o) / 1e6; }
+/** m 是 Messages 的 message。換過模型的話，每一次嘗試分開計 */
+export function claudeCost(m) { const u = m?.usage ?? {}, each = (u.iterations ?? []).filter(x => Number.isFinite(x?.input_tokens)); return (each.length ? each.reduce((a, x) => a + claudeTok(x.model ?? m.model, x), 0) : claudeTok(m?.model, u)) + n(u.server_tool_use?.web_search_requests) * SEARCH; }
+export const claudeGuess = (model, input, output) => claudeTok(model, { input_tokens: input, output_tokens: output });

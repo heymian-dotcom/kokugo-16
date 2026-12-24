@@ -33,6 +33,7 @@ import setup  # noqa: E402
 PROJECT = "my-study-1"
 GOOD = "sk-proj-" + "Ab3dEf6h" * 8
 NEXT = "sk-proj-" + "Zz9yXx8w" * 8
+ANT = "sk-ant-api03-" + "Qq7wEe5r" * 8
 ALL = [m for _, group in setup.MODELS for m in group]
 
 
@@ -67,6 +68,11 @@ class Web(BaseHTTPRequestHandler):
             if error:
                 return self.reply(code, {"error": {"message": f"Incorrect API key provided: {key}", **error}})
             return self.reply(200, {"data": [{"id": m} for m in w.models]})
+        if self.path.startswith("/anthropic/"):
+            assert self.path == "/anthropic/v1/models/" + setup.CLAUDE and self.headers.get("anthropic-version")
+            w.xkey = self.headers.get("x-api-key")
+            code, message = w.claude.pop(0) if w.claude else (200, "")
+            return self.reply(code, {"type": "error", "error": {"type": "x", "message": message + str(w.xkey)}} if message else {"id": setup.CLAUDE})
         state = w.state()
         svc = state["service"]
         if not svc or state["walled"]:
@@ -91,7 +97,7 @@ def as_setup(argv):
 
     def request(url, **kw):
         url = re.sub(r"^https://kokugo-ai-[a-z0-9.-]+\.run\.app", base + "/run", url)
-        url = url.replace("https://api.openai.com", base + "/openai")
+        url = url.replace("https://api.openai.com", base + "/openai").replace("https://api.anthropic.com", base + "/anthropic")
         assert url.startswith(base), "測試不可以連到外面"
         return real(url, **kw)
 
@@ -116,7 +122,7 @@ class World:
         for name in ("main.mjs", "lib/a.mjs", "test/t.mjs", "DESIGN.md"):
             (self.home / "server" / name).parent.mkdir(parents=True, exist_ok=True)
             (self.home / "server" / name).write_text("1")
-        self.owner, self.leaky, self.openai, self.models = False, False, [], ALL
+        self.owner, self.leaky, self.openai, self.claude, self.models = False, False, [], [], ALL
         self.save({
             "projects": {PROJECT: setup.NUMBER, "other": "999"}, "current": PROJECT, "billing": True, "apis": [],
             "sa": [], "db": None, "buckets": {}, "taken": [], "secrets": {}, "iam": [], "lag": 2, "service": None,
@@ -211,7 +217,7 @@ class SetupTest(unittest.TestCase):
         for path in self.w.home.rglob("*"):
             if path.is_file():
                 text = path.read_bytes()
-                for secret in (GOOD, NEXT, GOOD[8:20], "#setup-"):
+                for secret in (GOOD, NEXT, ANT, GOOD[8:20], ANT[13:25], "#setup-"):
                     self.assertNotIn(secret.encode(), text, path)
         self.w.close()
 
@@ -221,6 +227,7 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn(GOOD, out)
         self.assertNotIn(GOOD[8:20], out)
         self.assertNotIn(NEXT, out)
+        self.assertNotIn(ANT[13:25], out)
         self.assertNotIn("owner@example.com", out)
         if code is not None:
             self.assertEqual(code, 0 if ok else 1, out)
@@ -471,6 +478,48 @@ class SetupTest(unittest.TestCase):
         self.w.leaky = True
         self.play(["--key"], [(PASTE, GOOD)], ok=False)
         self.assertEqual(self.w.state()["secrets"][setup.KEY], ["DISABLED", "ENABLED", "ENABLED"])
+
+    def test_claude_key(self):
+        self.install()
+        before, at = self.w.state(), "Claude 金鑰（不會顯示）"
+        self.assertIn("Claude：未接上", self.play(["--status"]))
+        # 選單第 6 項：貼錯種類會說明；程式有更新的話一次過建置；登入和資料不變
+        (self.w.home / "server" / "main.mjs").write_text("2")
+        out = self.play(answers=[("輸入數字", "6"), (at, "sk-ant-oat01-" + "k" * 40), ("訂閱", GOOD), ("sk-ant-api 開頭。", ANT)])
+        self.assertIn("Claude 已經接上", out)
+        self.assertEqual(self.w.xkey, ANT)
+        s = self.w.state()
+        self.assertEqual(s["service"]["pins"], {**before["service"]["pins"], "ANTHROPIC_API_KEY": setup.CLAUDE_KEY + ":1"})
+        self.assertEqual(s["service"]["env"], before["service"]["env"])
+        self.assertEqual(s["builds"], before["builds"] + 1)
+        self.assertEqual(self.w.calls("secrets versions add")[-1]["data"], hashlib.sha256(ANT.encode()).hexdigest())
+        # 再換一次：不用重新建置，舊的停用；之後更新仍然保留它
+        out = self.play(["--claude"], [(at, ANT)])
+        s = self.w.state()
+        self.assertEqual(s["secrets"][setup.CLAUDE_KEY], ["DISABLED", "ENABLED"])
+        self.assertEqual((s["service"]["pins"]["ANTHROPIC_API_KEY"], s["builds"]), (setup.CLAUDE_KEY + ":2", before["builds"] + 1))
+        self.play(["--update"])
+        self.assertEqual(self.w.state()["service"]["pins"], s["service"]["pins"])
+        self.assertIn("已接上，金鑰第 2 版", self.play(["--status"]))
+        # 在控制台停用了：更新時解除連結，不會令後端壞掉
+        s["secrets"][setup.CLAUDE_KEY] = ["DISABLED", "DISABLED"]
+        self.w.save(s)
+        self.play(["--update"])
+        self.assertNotIn("ANTHROPIC_API_KEY", self.w.state()["service"]["pins"])
+
+    def test_claude_key_refused_changes_nothing(self):
+        self.install()
+        before = self.w.state()
+        self.w.claude = [(401, "invalid x-api-key ")] * 5
+        self.play(["--claude"], [("（不會顯示）", ANT)] * 5, ok=False)
+        self.assertEqual(self.w.state(), before)
+        self.w.claude = [(403, "Request not allowed ")]
+        self.play(["--claude"], [("（不會顯示）", ANT), ("仍然儲存", "y")])
+        self.assertIn("ANTHROPIC_API_KEY", self.w.state()["service"]["pins"])
+
+    def test_openai_question_refuses_a_claude_key(self):
+        self.install()
+        self.assertIn("這是 Claude 的金鑰", self.play(["--key"], [(PASTE, ANT), ("這是 Claude", NEXT)]))
 
     def test_status_is_read_only(self):
         self.install()

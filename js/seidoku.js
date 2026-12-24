@@ -141,7 +141,7 @@ const VIEW = {
     <p class="note" style="margin-top:10px">按一句選中；再按另一句，就選中兩句之間的整段。一次最多五句或 400 字。</p>
     <div class="txt h ${kyo(gradeOf(src.y))} ${furiClass()} pickt" style="--fs:19px" lang="ja">${groups().map(L => html`<p class="${L[0][1].h ? 'h' : ''}">${L.map(([i, x]) => html`<span class="sd-sen ${hit(i) ? 'on' : ''}" role="button" tabindex="0" aria-pressed="${hit(i)}" data-act="seidoku.pick" data-arg="${i}">${raw(rb(x.m, gradeOf(src.y)))}</span>`)}</p>`)}</div><div class="sd-bar" id="pickbar"></div>`,
   read: () => reading(),
-  talk: () => html`<p><a href="#seidoku">← 精讀與提問</a></p><h1 lang="ja">${chat.title}</h1><p class="note">問老師的對話　${ago(chat.at)}</p><div class="chat">${(chat.turns || []).map(turnHtml)}</div>${aiNote('引文已和原文逐字核對，其餘可能有錯。')}<div class="row" style="margin-top:18px">${book.unit[chat.unit] ? html`<a class="btn" href="#u-${chat.unit}--class">回到這一課再問</a>` : ''}${delBtn('seidoku.drop', 'ai/talk-' + chat.id)}</div>`,
+  talk: () => html`<p><a href="#seidoku">← 精讀與提問</a></p><h1 lang="ja">${chat.title}</h1><p class="note">問老師的對話　${ago(chat.at)}</p><div class="chat">${(chat.turns || []).map(t => html`${t.who ? html`<small class="who">${{ gpt: 'GPT', claude: 'Claude' }[t.who]}</small>` : ''}${turnHtml(t)}`)}</div>${aiNote('引文已和原文逐字核對，其餘可能有錯。')}<div class="row" style="margin-top:18px">${book.unit[chat.unit] ? html`<a class="btn" href="#u-${chat.unit}--class">回到這一課再問</a>` : ''}${delBtn('seidoku.drop', 'ai/talk-' + chat.id)}</div>`,
 };
 const groups = () => { const o = []; S.forEach((x, i) => { const l = o[o.length - 1]; l && l[0][1].para === x.para ? l.push([i, x]) : o.push([[i, x]]); }); return o; };
 const hit = i => !!sel && i >= sel[0] && i <= sel[1], picked = () => sel ? S.slice(sel[0], sel[1] + 1) : [];

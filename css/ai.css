@@ -34,6 +34,9 @@ input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--green)}
 .docked{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}.docked .toast{bottom:calc(196px + env(safe-area-inset-bottom,0px))}
 .lines{list-style:none;margin:14px 0 0;padding:0;font-size:19px;line-height:1.9}.lines button{display:block;width:100%;text-align:start;border:0;border-radius:4px;padding:6px 8px;min-height:44px;line-height:1.8;background:none}.lines button.on,.lines .on{background:var(--mark)}.lines .zh{font-family:var(--zh);font-size:15px;color:var(--dim)}.gapp{padding:4px 8px}.kyo.lines button{font-family:var(--kyo)}[lang=ja].lines button,.lines button[lang=ja]{font-family:inherit}.lines:not(.kyo){font-family:var(--jp)}
 
+/* 対談 */
+.td{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:26px}.td-s{border-top:2px solid var(--ink);padding-top:8px;min-width:0}.td-s h3{margin:0 0 6px}.td-s p{margin:0 0 10px}.td-s details{margin:0 0 14px}.td-t{font-size:20px;line-height:1.7;font-weight:600}.td-me{background:var(--soft);border-radius:12px;padding:12px 16px;margin:0 0 14px}.td-q button{text-align:start;justify-content:flex-start}.td-q [aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+
 /* 即時語音課 */
 .band>.lv-pick{max-width:720px}.lv-pick h2{margin:30px 0 10px;font-size:20px}.op[aria-checked=true]{border-color:var(--ink);background:var(--soft)}
 .lv-f{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}.lv-f label,.lv-l{display:block;font-size:14px;color:var(--dim);margin:0 0 3px}.lv-l{margin-top:12px}

@@ -44,7 +44,7 @@ export function authenticator() {
 export async function boot({ env = {}, mock = {}, twice = true, now, keep, ...deps } = {}) {
   const dir = keep ?? await mkdtemp(join(tmpdir(), 'kokugo-test-')), code = b64(randomBytes(32)), clock = { t: 0 }, logs = [];
   const ai = await createMock(mock), fire = CLOUD ? await fakeFirestore() : null, tick = now ?? (() => Date.now() + clock.t);
-  const conf = (c = code, more = {}) => loadConfig({ OPENAI_API_KEY: 'sk-test-SECRETKEY', SERVER_SECRET: 'test-secret-test-secret-test-secret-0123', ORIGIN, RP_ID: RP, SETUP_HASH: sha(c, 'hex'), SETUP_UNTIL: String(Math.floor(Date.now() / 1000) + 3600), STORE: 'file:' + dir, OPENAI_BASE: ai.url, ...env, ...more });
+  const conf = (c = code, more = {}) => loadConfig({ OPENAI_API_KEY: 'sk-test-SECRETKEY', ANTHROPIC_API_KEY: 'sk-ant-api03-SECRETKEY', SERVER_SECRET: 'test-secret-test-secret-test-secret-0123', ORIGIN, RP_ID: RP, SETUP_HASH: sha(c, 'hex'), SETUP_UNTIL: String(Math.floor(Date.now() / 1000) + 3600), STORE: 'file:' + dir, OPENAI_BASE: ai.url, ANTHROPIC_BASE: ai.url, ...env, ...more });
   let s; const run = async (c, more) => { s = await start({ ...conf(c, more), port: 0 }, { host: '127.0.0.1', now: tick, log: o => logs.push(o), store: fire ? await fireStore('kokugo', await fakeDb(fire.port)) : await fileStore(dir, { twice }), ...deps }); };
   await run();
   const k = {

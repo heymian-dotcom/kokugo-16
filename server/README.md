@@ -43,12 +43,14 @@
 | 3　重新設定登入 | 忘記密碼或失去手機時用。完成新設定後，舊的 passkey、密碼和所有登入都會移除，學習記錄保留。 |
 | 4　費用上限 | 每月 AI 費用到了上限就停用 AI，下個月恢復。預設 200 美元。 |
 | 5　檢查狀態 | 只查看，不作改動。 |
+| 6　Claude 金鑰 | 可選。加入或更換 Anthropic 的 API 金鑰（`sk-ant-api` 開頭，不是 Claude 訂閱），並更新後端。做法見[教程](https://heymian-dotcom.github.io/kokugo-16/guide.html#claude)。 |
 
-也可以在指令最後加 `--update`、`--key`、`--reset`、`--limit 50` 或 `--status`，直接執行。
+也可以在指令最後加 `--update`、`--key`、`--claude`、`--reset`、`--limit 50` 或 `--status`，直接執行。
 
 ## 費用
 
 - **Google Cloud**：一個人日常使用，估計每月 0 至 3 美元。沒有人使用時伺服器會自動停下。使用期間以及之後約 15 分鐘才計費，每小時約 0.07 美元，每月首 60 多小時通常在免費額度內。
+- **Claude**（可選）：按用量收費，和 OpenAI 一起計入後端的每月上限。Claude 訂閱不包括 API。
 - **OpenAI**：按用量收費。後端的上限是估算，並非帳單。建議同時在 [OpenAI 設定每月硬上限](https://platform.openai.com/settings/organization/limits)（Enforce a hard limit）。
 
 ## 使用地區

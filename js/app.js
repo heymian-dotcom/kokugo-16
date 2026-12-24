@@ -19,7 +19,7 @@ import { cloud, cloudUse, onCloud } from './cloud.js';
 // 路由與事件。每個畫面是 {enter, render, mount, leave}；網址只用 #名稱-編號
 // AI 功能各自一個檔案，去到那一頁才下載：export default {enter, render, mount, leave, acts, input, change, submit}。
 // 事件名寫成「名稱.動作」，例如 data-act="photo.shoot" 對應 photo.js 的 acts.shoot(arg, 元素, 事件)；重畫叫自己的 draw()。
-const MODS = { ai: 'ai-room', aitest: 'ai-test', live: 'live-class', coach: 'coach', narrate: 'narrate', photo: 'photo', seidoku: 'seidoku', marking: 'marking', drill: 'drill', seminar: 'seminar', radio: 'radio', enikki: 'enikki', karte: 'karte' };
+const MODS = { ai: 'ai-room', aitest: 'ai-test', live: 'live-class', coach: 'coach', narrate: 'narrate', photo: 'photo', seidoku: 'seidoku', marking: 'marking', drill: 'drill', seminar: 'seminar', radio: 'radio', enikki: 'enikki', karte: 'karte', taidan: 'taidan' };
 let styled = null; /** AI 功能和登入頁的樣式：登入後、或者打開這些頁時才下載 */
 const dress = () => styled ||= new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/ai.css'; l.onload = ok; l.onerror = () => { styled = null; l.remove(); ok(); }; document.head.append(l); });
 const mods = {}, bring = k => mods[k] ? Promise.resolve(mods[k]) : Promise.all([import(`./${MODS[k]}.js`), dress()]).then(([m]) => { const v = m.default; v.draw = () => { if (view === aiViews[k]) paint(); }; return mods[k] = v; });

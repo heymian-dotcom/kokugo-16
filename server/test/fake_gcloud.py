@@ -146,6 +146,8 @@ def main(argv):
                          (project, "kokugo-ai", "roles/datastore.user")):
                 if need not in grants:
                     fail(f"missing grant {need}")
+            if "kokugo-ai-anthropic" in flags.get("--update-secrets", "") and ("kokugo-ai-anthropic", "kokugo-ai", "roles/secretmanager.secretAccessor") not in grants:
+                fail("Permission denied on secret")
             state["service"] = state["service"] or {"env": {}, "pins": {}, "labels": {}, "works": True}
             state["service"]["actor"] = flags["--service-account"]
             state["service"]["works"] = not state["broken"]
@@ -153,6 +155,8 @@ def main(argv):
         svc = state["service"] or fail("Cannot find service")
         svc["env"] |= pairs("--update-env-vars")
         svc["pins"] |= pairs("--update-secrets")
+        for gone in filter(None, flags.get("--remove-secrets", "").split(",")):
+            svc["pins"].pop(gone, None)
         svc["labels"] |= pairs("--update-labels")
         for pin in svc["pins"].values():
             name, key = pin.split(":")

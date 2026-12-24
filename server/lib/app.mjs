@@ -1,5 +1,6 @@
 import { createAuth } from './auth.mjs';
 import { createBudget } from './budget.mjs';
+import { CLAUDE, createClaude } from './claude.mjs';
 import { dataRoutes } from './data.mjs';
 import { Fail, fail } from './errors.mjs';
 import { createHearing } from './hearing.mjs';
@@ -44,9 +45,10 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
     'POST /v1/password': async c => auth.password(c.me, await c.json()),
     'GET /v1/models': async c => {
       if (!models.ids || models.until < now()) { const r = await up.call('/v1/models', { method: 'GET', wait: 20000, signal: c.signal }); models = { ids: (r.data ?? []).map(m => m?.id).filter(x => typeof x === 'string').sort(), until: now() + 60 * MIN }; }
-      return models.ids;
+      return cfg.claudeKey ? [...models.ids, CLAUDE] : models.ids; // 網頁由這一項知道有沒有第二位老師
     },
     'POST /v1/respond': createRespond({ up, budget, pingMs }),
+    'POST /v1/claude': createClaude({ cfg, budget, pingMs }),
     'POST /v1/speak': speak,
     'POST /v1/transcribe': createHearing({ up, budget }),
     'POST /v1/image': image,

@@ -173,7 +173,7 @@ const VIEW = {
   none: () => wrap(html`${pageHead('找不到這一份')}<p style="margin:12px 0">可能已經刪除，或者還未同步到這部裝置。</p>`),
   note: noteView,
 };
-const privacy = () => html`<p class="note">按「送去認字」之後，相片才會經你自己的後端送去 OpenAI 認字和講解。相片的拍攝地點等資料已經移除。</p><label class="ph-keep"><input type="checkbox" data-change="photo.keep" ${raw(keepPhotos() ? 'checked' : '')}><span>批改之後保留相片，日後可以對照。不選的話，講解一寫好就由伺服器刪除。</span></label>`;
+const privacy = () => html`<p class="note">按「送去認字」之後，相片才會經你自己的後端送去 OpenAI 認字和講解；接上了 Claude 的話，也會送去 Anthropic 再認一次。相片的拍攝地點等資料已經移除。</p><label class="ph-keep"><input type="checkbox" data-change="photo.keep" ${raw(keepPhotos() ? 'checked' : '')}><span>批改之後保留相片，日後可以對照。不選的話，講解一寫好就由伺服器刪除。</span></label>`;
 function choose(J) {
   const M = MODES[J.mode], n = J.pages.length, W = book.units.filter(u => u.mode === 'write'), cutting = J.pages.find(p => p.k === J.cut);
   if (cutting) return wrap(html`<h1>裁剪</h1><p class="note">拖四個角，只留下要讀的部分。旁邊一頁、桌面、手指都裁走，認字會準得多。</p><div class="ph-cut" data-k="${cutting.k}"><img src="${cutting.url}" width="${cutting.w}" height="${cutting.h}" alt="要裁剪的相片" draggable="false"><div class="ph-box"><button data-h="m" aria-label="移動裁剪框"></button>${['nw', 'ne', 'sw', 'se'].map((h, i) => html`<button data-h="${h}" class="${h}" aria-label="${['左上角', '右上角', '左下角', '右下角'][i]}"></button>`)}</div></div><div class="row"><button class="pri" data-act="photo.cutok">就用這部分</button><button data-act="photo.cutall">用整張</button><button data-act="photo.cutno">取消</button></div>`, 720);

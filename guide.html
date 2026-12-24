@@ -207,13 +207,42 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
 
 <section class="g-end"><h2>裝好了</h2><p>按頁面頂部的「職員室」，就是所有 AI 功能的入口。讀課文時，也會看到「聽老師讀」「讀給老師聽」和「精讀」。</p><p><a class="btn pri" href="index.html#ai">去職員室</a></p></section>
 
+<section id="claude" class="g-step">
+  <h2><i>＋</i>加入第二位老師 Claude（可選）</h2>
+  <p>裝好之後才做。接上之後，Claude Opus 5.6 會用最高強度和 GPT 一起工作：</p>
+  <ul class="g-list">
+    <li><b>対談</b>：兩位讀同一篇作品的全文，各自提出讀法，再互相反駁，最後由你判斷。</li>
+    <li><b>問老師</b>：可以選 GPT、Claude，或者兩位各自答。</li>
+    <li><b>批改</b>：記述題、作文和ゼミ的第二個評分由 Claude 給，兩位不可以互相看到對方的分數。</li>
+    <li><b>核對</b>：影相認字再讀一次，補習題和電台題目由它不看答案先做一次。</li>
+  </ul>
+  <p>朗讀、聽寫、語音課和畫圖仍然由 OpenAI 做，Claude 沒有這些功能。Claude 用不到的時候，批改和核對會自動由 GPT 補上。</p>
+  <div class="g-warn"><h3>訂閱和 API 是兩回事</h3><p>每月 100 或 200 美元的 Claude Max 是訂閱，不包括 API，這裏不能用。要用的是 <b>Claude Console 的 API 金鑰</b>，<code>sk-ant-api</code> 開頭，並且帳戶裏有餘額。</p></div>
+  <h3>一　取得金鑰</h3>
+  <ol>
+    <li>電腦打開 <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Claude Console 的帳單頁</a>，看看有沒有餘額；沒有就先增值。在<a href="https://www.anthropic.com/supported-countries" target="_blank" rel="noopener">支援地區名單</a>核對你的所在地。</li>
+    <li>打開 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">API keys</a>，建立一條新的，專給這個網站用。金鑰只顯示一次，讓視窗開着，先不要複製。</li>
+  </ol>
+  <h3>二　貼上金鑰</h3>
+  <ol>
+    <li>打開 <a href="https://shell.cloud.google.com/?show=terminal" target="_blank" rel="noopener">Google Cloud Shell</a>，貼上<a href="#s2">第 2-2 步的同一行指令</a>。</li>
+    <li>出現選單，輸入 <kbd>6</kbd>。</li>
+    <li>見到「Claude 金鑰（不會顯示）：」，才回去複製金鑰，貼上一次，按 <kbd>Enter</kbd>。畫面沒有反應是正常的。</li>
+    <li>等到「Claude 已經接上」。它會同時更新後端，登入和學習記錄不變。</li>
+  </ol>
+  <h3>三　試一試</h3>
+  <p>在網頁重新整理一次，到「設定」→「自我測試」，試「第二位老師 Claude」和「Claude 睇相」。</p>
+  <p class="note">兩邊的費用一起計入同一個每月上限（預設 200 美元）。最高強度的批改和対談比較貴，不夠用就在選單輸入 4 調高。Claude Opus 5.6 要求 Anthropic 保留對話資料 30 天；它拒絕回答時，Anthropic 會自動改用另一個 Claude 模型再試。</p>
+  <p class="note">金鑰只可以貼在黑色畫面那一行。不要貼在對話、記事或截圖。</p>
+</section>
+
 <section id="fix">
   <h2>出了問題</h2>
   <p>大部分情況，處理好之後<b>重新貼上 2-2 的同一行指令</b>就會接着做，不會重複建立，也不用刪除任何東西。貼上之後，看它問甚麼：</p>
   <ul class="g-list">
     <li>「輸入 y 繼續」：輸入 <kbd>y</kbd>。</li>
     <li>「已經存有 OpenAI 金鑰」：直接按 <kbd>Enter</kbd>。<b>不要在這裏貼金鑰</b>。</li>
-    <li>0 至 5 的選單，而你未做過第 3 步：輸入 <kbd>1</kbd>，就會有 QR code。</li>
+    <li>0 至 6 的選單，而你未做過第 3 步：輸入 <kbd>1</kbd>，就會有 QR code。</li>
   </ul>
   <h3>第 2 步，黑色畫面</h3>
   <dl class="g-fix">
@@ -253,6 +282,7 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
     <tr><th>3</th><td>忘記密碼或遺失手機：重新設定登入，學習記錄保留</td></tr>
     <tr><th>4</th><td>更改每月費用上限（預設 200 美元）</td></tr>
     <tr><th>5</th><td>檢查狀態</td></tr>
+    <tr><th>6</th><td>加入或更換 <a href="#claude">Claude 金鑰</a>，同時更新後端</td></tr>
   </tbody></table></div>
   <p><b>懷疑金鑰外洩：</b>先到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">API keys</a> 按垃圾桶刪除它，AI 會即時停用。然後照 1-5 建立新的，再用選項 2 換上。</p>
 </section>

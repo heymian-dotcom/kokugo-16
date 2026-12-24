@@ -1,12 +1,13 @@
 import { $, html, raw, toast } from './dom.js';
 import { api, cloud, CloudError, deviceName, getDoc, setDoc } from './cloud.js';
-import { MODELS, respond, models, voiceOf, fetchMedia, mediaURL, dropMedia, transcribe, image, dataURL, toWav, Recorder, aiMessage } from './oai.js';
+import { MODELS, respond, models, claudeReady, voiceOf, fetchMedia, mediaURL, dropMedia, transcribe, image, dataURL, toWav, Recorder, aiMessage } from './oai.js';
 import { play, stop as hushPlayer } from './player.js';
 import { TOOLS, runTool, flat } from './works.js';
 import { diff, same } from './jp.js';
 import { obj, s, int } from './checked.js';
 import { LiveLink, canLive } from './live-link.js';
-// 自我測試：用真的 OpenAI 逐項試。每項有逾時、失敗的原因和處理方法；報告不含秘密和內容。
+import { CLAUDE_MSG } from './claude.js';
+// 自我測試：用真的 OpenAI 和 Claude 逐項試。每項有逾時、失敗的原因和處理方法；報告不含秘密和內容。
 // 會開咪、開鏡頭的三項不自動跑，要各自按下按鈕。
 
 /** 朗讀測試的句子：讀音和高低音都容易錯。hard：[寫法, 讀音, 高低] */
@@ -23,6 +24,8 @@ const ask = (role, input, opt = {}) => respond({ task: 'selftest', model: BACK[r
 const text = role => async signal => { const r = await ask(role, '「今日」の読みを、ひらがなだけで答えてください。', { signal, back: true }); if (!/きょう/.test(r.text)) throw new Wrong('接通了，但答案不對'); return { model: r.model }; };
 const speakAll = engine => async signal => { const L = []; for (const l of LINES) L.push(await voiceOf(l.ja, { engine, fresh: true, signal })); clips[engine] = L.map(v => v.id); return { note: `${L.length} 句，共 ${Math.round(L.reduce((a, v) => a + (v.ms || 0), 0) / 1000)} 秒`, model: { realtime: 'gpt-realtime-2.1', audio: 'gpt-audio-1.5' }[engine] }; };
 const clip = () => { const id = (clips.realtime || clips.audio)?.[0]; if (!id) throw new Wrong('要先有朗讀的聲音，請先測試「朗讀」'); return fetchMedia(id); };
+/** Claude 是可選的：未接上不算失敗 */
+const C = { by: 'claude', only: true }, claude = f => async signal => await claudeReady() ? f(signal) : { note: '未接上，其他功能不受影響。做法見教程的「加入第二位老師 Claude」' };
 /** usd：估計費用；wait：逾時秒數 */
 const TESTS = [
   { k: 'back', n: '後端和登入', d: '你的 Cloud Run、資料庫、媒體儲存', usd: 0, wait: 30, run: async signal => { const a = await api('/v1/status', { signal }), b = await api('/v1/me', { signal }); ver = a.version || ''; if (!b.media) throw new CloudError('no_media'); return { note: `版本 ${ver}` }; } },
@@ -37,6 +40,8 @@ const TESTS = [
   { k: 'ear', n: '聽聲', d: '老師直接聽你的朗讀，判斷讀音', usd: 0.02, wait: 120, run: async signal => { const b = await clip(), go = async x => ask('ear', [{ role: 'user', content: [{ type: 'input_audio', audio_url: await dataURL(x) }, { type: 'input_text', text: '聞こえた文をそのまま書き、「人気」が実際にどう発音されていたかを、ひらがなで書いてください。推測ではなく、聞こえた音で答えること。' }] }], { signal, name: 'ear', schema: obj({ sentence: s(), ninki: s('平假名') }) }); let r; try { r = await go(b); } catch (e) { if (!['bad_audio', 'bad_request'].includes(e.code)) throw e; r = await go(await toWav(b)); } if (near(r.json.sentence, LINES[0].ja) < 0.5) throw new Wrong('聽到的內容和原句差太遠'); heard = r.json.ninki; return { note: '聽得到內容', model: r.model }; } },
   { k: 'eye', n: '睇相', d: '影相批改、影書頁', usd: 0.006, wait: 90, run: async signal => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 640; c.height = 300; g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#111'; g.font = '92px serif'; g.fillText('図書館前', 60, 180); const b = await new Promise(f => c.toBlob(f, 'image/jpeg', 0.9)), r = await ask('best', [{ role: 'user', content: [{ type: 'input_image', image_url: await dataURL(b), detail: 'high' }, { type: 'input_text', text: '画像の文字だけを書いてください。' }] }], { signal }); if (!/図書館/.test(r.text)) throw new Wrong('認不出圖中的字'); return { model: r.model }; } },
   { k: 'image', n: '畫圖', d: '繪日記和插圖', usd: 0.04, wait: 180, run: async signal => { if (pic) dropMedia(pic).catch(() => {}); pic = await image({ prompt: '雨上がりの校庭と水たまり。水彩。文字は入れない。', quality: 'low', size: '1024x1024', signal }); picURL = await mediaURL(pic); return { model: 'gpt-image-2.6-sunburst' }; } },
+  { k: 'claude', n: '第二位老師 Claude', d: '批改、審題、対談、問老師', usd: 0.03, wait: 240, run: claude(async signal => { const r = await ask('best', '「生憎」という語を lookup で引いて、読みと意味を書いてください。', { signal, ...C, name: 'word', schema: obj({ reading: s('平假名'), zh: s('中文意思') }), tools: [TOOLS.lookup], onTool: runTool }); if (!/あいにく/.test(r.json?.reading)) throw new Wrong('接通了，但答案不對'); return { model: r.model }; }) },
+  { k: 'ceye', n: 'Claude 睇相', d: '影相認字的第二次核對', usd: 0.03, wait: 240, run: claude(async signal => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 640; c.height = 300; g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#111'; g.font = '92px serif'; g.fillText('音楽室前', 60, 180); const b = await new Promise(f => c.toBlob(f, 'image/jpeg', 0.9)), r = await ask('best', [{ role: 'user', content: [{ type: 'input_image', image_url: await dataURL(b) }, { type: 'input_text', text: '写っている文字だけを書いてください。' }] }], { signal, ...C }); if (!r.text.includes('音楽室')) throw new Wrong('讀到的字不對'); return { model: r.model }; }) },
 ];
 const HANDS = [
   { k: 'mic', n: '錄音', d: '錄五秒，看看轉成甚麼字', usd: 0.001, wait: 60, tap: '錄五秒' }, { k: 'live', n: '即時語音課', d: '接通老師，十秒後自動掛線', usd: 0.03, wait: 60, tap: '試十秒' }, { k: 'cam', n: '語音課加鏡頭', d: '開鏡頭給老師看，十秒後自動關', usd: 0.04, wait: 70, tap: '試十秒' },
@@ -66,14 +71,14 @@ const FIX = {
   conflict: ['有另一節語音課正在進行。', () => '結束另一個分頁或裝置的語音課；如果是剛剛意外關掉的，等三分鐘。'], live_failed: ['語音連線建立不到。', () => '公司、學校或酒店的網絡可能擋住了即時語音。改用流動數據再試。'], live_lost: ['語音連線中途斷了。', () => '換一個穩定的網絡，或者改用流動數據再試。'], no_live: ['這個瀏覽器不支援即時語音。', () => '更新瀏覽器，或者用 Safari、Chrome。'],
   wrong: ['', () => '再試一次。連續幾次都這樣，就複製報告交給寫程式的人。'],
 };
-const fixOf = r => FIX[r.code] || [aiMessage({ code: r.code }), () => '再試一次；仍然這樣就複製報告，交給寫程式的人。'];
+const fixOf = r => r.by === 'claude' && CLAUDE_MSG[r.code] ? [CLAUDE_MSG[r.code][0], () => CLAUDE_MSG[r.code][2] ? a(CLAUDE_MSG[r.code][2], CLAUDE_MSG[r.code][1]) : '等一兩分鐘再試。'] : FIX[r.code] || [aiMessage({ code: r.code }), () => '再試一次；仍然這樣就複製報告，交給寫程式的人。'];
 
 // —— 執行 ——
 /** 執行一項；結果寫入 R */
 async function one(t, run = t.run) {
   now = t.k; const c = ac ||= new AbortController(), mine = new AbortController(), off = () => mine.abort(); let late = false; c.signal.addEventListener('abort', off, { once: true }); if (c.signal.aborted) off(); redraw(); const t0 = Date.now(), timer = setTimeout(() => { late = true; off(); }, t.wait * 1000);
   try { const v = await Promise.race([run(mine.signal), new Promise((_, no) => mine.signal.addEventListener('abort', () => no(new CloudError('cancelled')), { once: true }))]); R[t.k] = { ok: true, ms: Date.now() - t0, at: Date.now(), ...v }; }
-  catch (e) { if (!late && c.signal.aborted) { delete R[t.k]; return false; } R[t.k] = { ok: false, code: late || e?.code === 'timeout' ? ['live', 'cam'].includes(t.k) ? 'live_failed' : 'timeout' : e instanceof Wrong ? 'wrong' : e?.code || 'internal', note: e instanceof Wrong ? e.message : e?.note || '', model: e?.model, param: e?.param, up: e?.upstream, ms: Date.now() - t0, at: Date.now() }; if (!(e instanceof CloudError || e instanceof Wrong)) console.error(e); }
+  catch (e) { if (!late && c.signal.aborted) { delete R[t.k]; return false; } R[t.k] = { ok: false, code: late || e?.code === 'timeout' ? ['live', 'cam'].includes(t.k) ? 'live_failed' : 'timeout' : e instanceof Wrong ? 'wrong' : e?.code || 'internal', note: e instanceof Wrong ? e.message : e?.note || '', ...(e?.by === 'claude' ? { by: 'claude' } : {}), model: e?.model, param: e?.param, up: e?.upstream, ms: Date.now() - t0, at: Date.now() }; if (!(e instanceof CloudError || e instanceof Wrong)) console.error(e); }
   finally { clearTimeout(timer); c.signal.removeEventListener('abort', off); now = ''; } return true;
 }
 const keep = () => { at = Date.now(); setDoc('ai/selftest', { at, ver, dev: deviceName(), R, judged, spent }).catch(() => {}); };
@@ -129,7 +134,7 @@ const page = {
   async enter(arg) { box = ''; ask1 = Object.hasOwn(FIX, arg) ? arg : ''; if (ac || Object.keys(R).length) return; const d = await getDoc('ai/selftest').catch(() => null); if (d?.R) { R = d.R; judged = d.judged || {}; spent = d.spent ?? null; at = d.at; ver = d.ver || ''; } },
   render() {
     const n = TESTS.filter(t => R[t.k]).length, bad = ALL.filter(t => R[t.k] && !R[t.k].ok).length, some = Object.keys(R).length;
-    return html`<div class="band"><div class="in" style="max-width:820px"><h1>AI 自我測試</h1>${ask1 ? html`<div class="ans" style="margin:12px 0"><p><b>${FIX[ask1][0]}</b></p><p>${FIX[ask1][1]()}</p></div>` : ''}<p style="margin-top:8px">用你的 OpenAI 帳戶逐項試一次，失敗會說明原因和怎樣處理。首 ${TESTS.length} 項自動進行，約兩至四分鐘，估計用 <b>US$${cost(TESTS).toFixed(2)}</b>。最後三項要開咪或鏡頭，由你逐項按，合共約 US$${cost(HANDS).toFixed(2)}。</p>
+    return html`<div class="band"><div class="in" style="max-width:820px"><h1>AI 自我測試</h1>${ask1 ? html`<div class="ans" style="margin:12px 0"><p><b>${FIX[ask1][0]}</b></p><p>${FIX[ask1][1]()}</p></div>` : ''}<p style="margin-top:8px">用你的 OpenAI 帳戶（和 Claude，如果已經接上）逐項試一次，失敗會說明原因和怎樣處理。首 ${TESTS.length} 項自動進行，約兩至四分鐘，估計用 <b>US$${cost(TESTS).toFixed(2)}</b>。最後三項要開咪或鏡頭，由你逐項按，合共約 US$${cost(HANDS).toFixed(2)}。</p>
       <div class="row" style="margin:14px 0">${ac && all ? html`<button data-act="aitest.stop">取消</button><span role="status">正在測試第 ${Math.min(n + 1, TESTS.length)}／${TESTS.length} 項</span>` : html`<button class="pri" data-act="aitest.all" ${raw(ac ? 'disabled' : '')}>${some ? '全部重新測試' : '開始測試'}</button>`}${some && !ac ? html`<button data-act="aitest.copy">複製報告</button>` : ''}</div>
       ${some && !ac ? html`<p role="status"><b>${bad ? `${bad} 項失敗` : '測過的項目全部成功'}</b>　${at ? new Date(at).toLocaleString('zh-HK') : ''}${spent != null ? `　約用了 US$${spent.toFixed(3)}` : ''}</p>` : ''}${box ? html`<label for="at-r">報告</label><textarea id="at-r" rows="10" readonly>${box}</textarea>` : ''}
       <ul class="rows">${TESTS.map(row)}</ul><h2 style="margin-top:28px">要開咪或鏡頭</h2><ul class="rows">${HANDS.map(row)}</ul><p class="note">報告只有項目名稱、模型、時間和錯誤代號，沒有金鑰、登入憑證，也沒有你說過的話。</p></div></div>`;

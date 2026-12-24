@@ -57,6 +57,7 @@
 | `POST /v1/password` | `{password}` |
 | `GET /v1/models` | 上游 `/v1/models` 的 id 陣列，伺服器快取 1 小時 |
 | `POST /v1/respond` | 轉發 Responses API。body 就是上游格式，伺服器只留白名單欄位，強制 `store:false`、`stream:true`。另可帶 `task`（記帳用標籤 `[a-z0-9-]{1,24}`，不送上游）。回應是**原樣轉發的 SSE**。上游在開始串流前出錯就回 JSON 錯誤；開始後出錯就轉發上游的錯誤事件；上游中途斷線就補一個 `{"type":"error","code":"stream_cut"}`。超過 15 秒沒有輸出時，在事件之間插入 `: ping` 註解行。客戶端斷線要取消上游 |
+| `POST /v1/claude` | 可選的第二位老師（`lib/claude.mjs`，官方 SDK）。有 `ANTHROPIC_API_KEY` 才可用，`GET /v1/models` 會多一個 `claude-opus-5-6`。body：`{task, system, context, input, effort, schema, tools, last, max}`，`effort` 預設 `max`；`input` 和 Responses 的項目同形。串流事件也和 `/v1/respond` 同形，完成時 `output` 第一項是 `{type:'claude',content}`（含思考區塊），下一輪要原樣送回。格式對不上會自動重試一次，`pause_turn` 自動接續，拒答時由 Anthropic 換另一個 Claude 模型（server-side fallback）。費用計入同一個上限。 |
 | `POST /v1/speak` | `{text≤600字,voice?,style?,engine?:"realtime"\|"audio",model?,fresh?}` → `{id,ms,said}`。以內容雜湊快取，已有就直接回；`said` 是模型回報的逐字稿。逐字稿與原文不符會自動重試和換引擎，仍不符就回 `upstream_error`（`upstream:"transcript_mismatch"`），並記住 14 日，期間直接回同樣的錯誤，不再付錢試；`fresh` 略過快取和這份記錄 |
 | `POST /v1/transcribe` | 二進位音訊（`Content-Type` 為音訊類型，≤24MB），查詢參數 `prompt`、`keywords`（逗號分隔）、`lang`（預設 `ja`）→ `{text}` |
 | `POST /v1/image` | `{prompt,size?,quality?,model?,refs?:[media id],tag?}` → `{id}`。中途斷線會繼續畫完，三十分鐘內用同樣要求再要就交回同一張；帶 `tag`（≤80 字，不送上游）的，交出去之後也留三十分鐘，換一個 `tag` 才會重畫 |
@@ -101,6 +102,7 @@
   - `MODELS`：`best`、`main`、`fast`、`tiny` 全部先用 gpt-6.3-astra（擁有者要求），`respond` 會把各功能寫的 effort 升檔（low→high、medium→xhigh、high→max）並用加速通道，`tiny` 等、`ear`（聽聲，沒有後備），各附後備次序；`model` 寫角色名；登入後對照 `/v1/models` 選用。
   - `respond({task,model,effort,system,context,input,schema,tools,choice,verbosity,onText,onStep,onTool,signal,max})` → `{text,json,cites,usage,model,history,cut}`。`context` 是今次才有的背景（日期、病歷摘要），放在 `system` 之後；`onText({text,delta})`；`onStep({kind:'search'|'tool',name})`；`history` 可直接接上下一輪的 `input`。`schema` 和工具的 `parameters` 只要寫 `properties`，`required`／`additionalProperties` 會自動補上。`system` 放在 `input` 第一個 `developer` 訊息，夠長（約 1,200 字）就在尾端加快取斷點；`schema` 用 strict JSON schema；`onTool(name,args)` 回傳字串或物件，自動完成工具往返（最多 8 輪）。
   - `speak(text,opt)` → 可播放的 blob URL、`voiceOf(text,opt)` → `{id,ms,said}`、`transcribe(blob,opt)`（檢查讀音時不可給課文作 `prompt`）、`image(opt)` → media id、`putMedia(blob)` → media id、`dropMedia(id)`、`mediaURL(id)` → blob URL（有快取）、`dataURL(blob)`（給 `input_image`／`input_audio`）。CSP 不准 `fetch(blob:)`，要原始內容就留着 Blob。
+  - `respond({by:'claude', only?})`：由 Claude 答，一律最高強度。未接上或它做不到，就自動由 GPT 做，結果的 `by`、`swap` 說明實際是誰和原因；`only:true` 不代替，直接報錯（問老師、対談、自我測試）。`claudeReady()`、`hasClaude()` 查有沒有接上。寫法和錯誤說明在 `js/claude.js`。
   - `during(f)`：工作期間不讓螢幕關（Screen Wake Lock，iOS 16.4 起）；`respond`、`image`、`transcribe`、`download` 已經包好。連線斷了而期間離開過畫面，錯誤附 `away`。
   - `tryAgain(text,opt)`：讀不準而記下了的一句，下次要的時候重新合成。
   - `Recorder`：錄音（iOS `audio/mp4`），有音量、時間、最長秒數；離開畫面、錄滿、咪被收回都會自己停（`onEnd(原因)`），錄到的仍在，叫 `stop()` 取得；`toWav(blob)`；`pickPhoto({camera})` → `{blob,w,h}` 或 null：選相或影相，轉正、縮到長邊 2048、JPEG，去除 EXIF；`shrink(blob,{crop,turn})`：裁剪和旋轉。
@@ -127,6 +129,7 @@
 - `server/test/mock-openai.mjs`：假的 OpenAI（responses 串流並按 schema 產生合理假資料、transcriptions、realtime WebSocket 音訊、chat completions 音訊、images、live sessions、models；可用特定字串或控制端點觸發各種錯誤，用法寫在檔案開頭）。
 - `server/dev.mjs`：以 `STORE=file:` 和假 OpenAI 在 8787 啟動後端，印出設定連結；同時在 `http://localhost:8124/kokugo-16/` 提供網頁（在 CSP 的 connect-src 加上本地後端）。`--fresh` 清空、`--reset` 重新發碼；`PORT`、`WEB_PORT`、`MOCK_PORT`、`DEV_DIR`、`SETUP_CODE` 可用環境變數改。
 - 後端測試：在 `server/` 執行 `npm ci`、`npm test`；`npm run test:firestore` 用真的 Firestore SDK 加假伺服器再跑一次。
+- `test/claude-web.mjs`：Claude 在網頁上的行為（`CLAUDE=1` 的假 Anthropic）。其他瀏覽器測試不開 Claude，確保沒有它也照常。
 - 瀏覽器測試要先裝好 Playwright，共用工具在 `test/lab.mjs`（起後端、虛擬 passkey、`brain()` 攔截 `/v1/respond` 自己寫老師的回應）。`SHOTS=<目錄>` 存截圖。
   - `npm run e2e`（`test/e2e.mjs`）：五組同時跑，約一分鐘。`owner` 登入、同步、安全；`teach` 問老師、批改、其餘接口；`read` 課文頁、詞語卡、自己的書；`write` 測驗、考卷、作文；`talk` 上課、補習、ゼミ、面談、電台。後三組由使用者會按的入口一直走到存檔和刪除。`node test/e2e.mjs read` 只跑一組。改動登入、同步或任何 AI 功能後都要跑一次。
   - `npm run test:pages`：各頁的細節（格式不對、斷線、鎖屏、額度用完……）。`away.mjs`（鎖屏、切走、逾時、兩個分頁同時批改、睡着了仍在播）、`ai-class.mjs`（補習班、ゼミ、面談、職員室、自我測試、離線補交）、`live-class.mjs`（語音課，`fake-rtc.mjs` 是假的 WebRTC）、`voice.mjs`（聽老師讀、朗讀老師、電台）、`photo.mjs`（影相、繪日記）。

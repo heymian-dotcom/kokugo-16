@@ -1,5 +1,6 @@
 import { $, html, put, toast, ago } from './dom.js';
 import { store } from './store.js';
+import { book } from './live.js';
 import { api, cloud, unsentDocs } from './cloud.js';
 import { listWork, dropWork } from './karte-core.js';
 import { jaDate } from './board.js';
@@ -12,7 +13,7 @@ import { recentUnits } from './unit.js';
 const WORK = {
   live: ['語音課', id => 'live-log-' + id], coach: ['朗讀', id => 'coach-r-' + id], drill: ['補習', id => 'drill-open-' + id], seminar: ['ゼミ', id => 'seminar-open-' + id], shoken: ['所見', () => 'karte'],
   mark: ['記述題', id => 'marking-s-mark-' + id], see: ['発問', id => 'marking-s-see-' + id], pen: ['作文', id => 'marking-s-pen-' + id], essay: ['作文多稿', id => 'marking-s-essay-' + id], exam: ['考卷', id => 'marking-s-exam-' + id],
-  read: ['精讀', id => 'seidoku-s-' + id], talk: ['問老師', id => 'seidoku-c-' + id], photo: ['影相', id => 'photo-w-' + id], enikki: ['繪日記', id => 'enikki-w-' + id], radio: ['電台', id => 'radio-' + id],
+  read: ['精讀', id => 'seidoku-s-' + id], talk: ['問老師', id => 'seidoku-c-' + id], photo: ['影相', id => 'photo-w-' + id], enikki: ['繪日記', id => 'enikki-w-' + id], radio: ['電台', id => 'radio-' + id], taidan: ['対談', id => 'taidan-open-' + id],
 };
 let advice = null, works = [], more = 10, unit = null, usage = null;
 const redraw = () => page.draw?.(), last = (...t) => { const x = works.find(w => t.includes(w.type)); return x ? ago(x.at) : ''; };
@@ -20,7 +21,7 @@ function groups() {
   const u = unit, full = u.mode === 'full' || u.mode === 'koten', at = full ? '-' + u.id : '', now = html`<span lang="ja">「${u.title}」</span>`;
   return [
     ['授業', [['live-' + u.id, '即時語音課', html`開聲上${now}，或者口試、和同學討論、閒談`, last('live')], ['seminar' + (u.y[0] === 'u' ? '-' + u.id : ''), 'ゼミ', '發表自己的讀法，答兩個同學和教授的質疑', last('seminar')]]],
-    ['読む', [['seidoku', '精讀與提問', '一句拆五層，或者追問到明白為止', last('read', 'talk')], ['photo', '影相', '影書頁、告示變成可以查字的課文；影手寫的字給老師批改', last('photo')]]],
+    ['読む', [['seidoku', '精讀與提問', '一句拆五層，或者追問到明白為止', last('read', 'talk')], ['taidan' + (u.text && book.text[u.text] ? '-' + u.text : ''), '対談', 'GPT 和 Claude 讀同一篇，各有讀法，互相反駁，由你判斷', last('taidan')], ['photo', '影相', '影書頁、告示變成可以查字的課文；影手寫的字給老師批改', last('photo')]]],
     ['書く', [['marking', '批改', '作文改到合格為止，考卷和記述題的講評', last('mark', 'pen', 'essay', 'exam')], ['enikki', '繪日記', '寫一段，老師配一幅圖，再寫得具體一點', last('enikki')]]],
     ['話す', [['coach' + at, '讀給老師聽', full ? html`朗讀${now}，找出長短音和停頓的問題` : '朗讀一段，找出長短音和停頓的問題', last('coach')]]],
     ['聞く', [['radio', '通勤電台', '今日的生詞和錯處，做成一集節目', last('radio')], ['narrate', '聽老師讀', '課文、発問、考卷都可以聽，可以下載離線', '']]],

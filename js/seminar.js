@@ -13,7 +13,7 @@ import { STUDENT, aiNote, delBtn, errBox, fence, job, oops, talkIn, twice } from
 
 const WHO = {
   a: { n: '北川さん', d: '重視本文', role: '大學院生的北川。立場：一切由本文的字句出發。專挑學生的主張裏本文支持不到的地方、讀漏了的語句、同一句可以有的另一種讀法。不談理論，也不信作者自己的說明。' },
-  b: { n: '南さん', d: '重視理論與背景', role: '大學院生的南。立場：讀小說離不開語り、時代、社會、文類和讀者。質疑學生沒有說明的前提和概念的定義，問「為甚麼這個角度才看得見」。和北川意見不同，間中直接反駁北川剛才的說法。' },
+  b: { n: '南さん', by: 'claude', d: '重視理論與背景', role: '大學院生的南。立場：讀小說離不開語り、時代、社會、文類和讀者。質疑學生沒有說明的前提和概念的定義，問「為甚麼這個角度才看得見」。和北川意見不同，間中直接反駁北川剛才的說法。' },
   p: { n: '教授', d: '主持', role: '主持演習的教授。立場：不偏幫任何一方。指出問い是否立得穩、論證哪裏跳了一步、結論可以說到多遠，把討論帶回學生自己的主張。' },
 };
 const ORDER = { 3: ['a', 'b', 'p'], 6: ['a', 'b', 'p', 'b', 'a', 'p'] }, ME = '發表者';
@@ -47,8 +47,8 @@ const record = () => `${fence('學生的レジュメ', S.resume)}${S.read.paste 
 async function next() {
   const who = ORDER[S.n][S.turns.filter(t => t.who !== 'me').length], me = S; if (!who) return judge(); msg = ''; const g = work.start(`${WHO[who].n}正在看你的發表，翻查根據`);
   try {
-    const { json: j, bad } = await checked({
-      task: 'seminar', model: 'best', effort: 'medium', schema: TURN, name: 'turn', signal: g, tools: [TOOLS.get_text, TOOLS.search_works, TOOLS.lookup], onTool: runTool, onStep: ({ name }) => work.say(name === 'get_text' ? `${WHO[who].n}正在翻本文` : `${WHO[who].n}正在查證`), context: await karteSummary(),
+    const { json: j, bad, by } = await checked({
+      by: WHO[who].by, task: 'seminar', model: 'best', effort: 'medium', schema: TURN, name: 'turn', signal: g, tools: [TOOLS.get_text, TOOLS.search_works, TOOLS.lookup], onTool: runTool, onStep: ({ name }) => work.say(name === 'get_text' ? `${WHO[who].n}正在翻本文` : `${WHO[who].n}正在查證`), context: await karteSummary(),
       system: `你在日本大學文學部的演習（ゼミ）裏扮演一個人，向發表的學生提出一個質疑。${STUDENT}
 ${lesson()}
 ${scope()}
@@ -62,7 +62,7 @@ ${scope()}
 ${HONEST}${DATA}`,
       input: `${record()}\n\n你現在扮演：${WHO[who].role}\n${left() === 1 ? '這是今日最後一條問題，問最重要的一點。' : ''}`,
     }, wrongTurn); if (!work.done(g) || S !== me) return;
-    const at = j.quote_text ? await textAt(j.quote_text) : null; S.turns.push({ who, react: j.react, ask: j.ask, zh: j.zh, hint: j.hint, qm: inText(j.quote_me, mine()) ? j.quote_me : '', qt: j.quote_text, at, off: bad.length ? 1 : 0, t: Date.now() }); await save(); redraw(); $('.za:last-of-type')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const at = j.quote_text ? await textAt(j.quote_text) : null; S.turns.push({ who, react: j.react, ask: j.ask, zh: j.zh, hint: j.hint, qm: inText(j.quote_me, mine()) ? j.quote_me : '', qt: j.quote_text, at, off: bad.length ? 1 : 0, ...(by === 'claude' ? { by } : {}), t: Date.now() }); await save(); redraw(); $('.za:last-of-type')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (e) { if (work.done(g)) { msg = oops(e); redraw(); } }
 }
 
@@ -91,10 +91,10 @@ ${scope()}
 畫面准許他一時想不到日文就先用中文答：中文寫的部分，內容、根據、應對照評；「日本語の表現」只看日文部分，並在 why 寫明有幾次用了中文，日文少於一半時最高 10 分。`, end = `${HONEST}${DATA}`;
     const five = L => [...(new Set(L.map(x => x.k)).size !== 5 ? ['五項準則要各出現一次'] : []), ...L.filter(x => !inText(x.quote, own)).map(x => `「${x.quote.slice(0, 30)}」不是學生的原話`)];
     const [one1, two1] = await Promise.allSettled([checked({ ...base, schema: JUDGE, name: 'judge', system: `${sys(CRIT)}\n先為每項找學生的原話做根據，再定分。沒有回答到的問題要指出是哪一條。${end}` }, j => { const bad = five([...j.items, { k: j.items[0]?.k, ...j.best }, { k: j.items[0]?.k, ...j.weak }]); for (const w of j.ways) if (FAKE.test(w.t + w.how)) bad.push('ways 只可以寫研究方向，不可以寫論文、書名、年份或學者'); return bad; }),
-      checked({ ...base, schema: JUDGE2, name: 'judge_again', system: `${sys([...CRIT].reverse())}\n另有一位教授會獨立評分，你不會知道他的結果。先逐條列出三位的質疑和學生有沒有正面回答（replies），再為每項找學生的原話做根據，最後定分。${end}` }, j => five(j.items))]);
+      checked({ ...base, by: 'claude', schema: JUDGE2, name: 'judge_again', system: `${sys([...CRIT].reverse())}\n另有一位教授會獨立評分，你不會知道他的結果。先逐條列出三位的質疑和學生有沒有正面回答（replies），再為每項找學生的原話做根據，最後定分。${end}` }, j => five(j.items))]);
     if (one1.status === 'rejected') throw one1.reason; if (two1.reason?.code === 'cancelled') throw two1.reason;
     if (!work.done(g) || S !== me) return; const j = one1.value.json, k2 = two1.value?.json, cap = (k, n) => k === '日本語の表現' && mix.ja < 0.5 ? Math.min(10, n) : n, clean = x => ({ ...x, quote: inText(x.quote, own) ? x.quote : '' }), items = CRIT.map(k => j.items.find(x => x.k === k)).filter(Boolean).map(x => { const fit = y => cap(x.k, Math.max(0, Math.min(20, Math.round(+y.score || 0)))), y = k2?.items.find(y => y.k === x.k), a = fit(x), b = y ? fit(y) : a; return { ...clean(x), score: Math.round((a + b) / 2), ...(Math.abs(a - b) >= 5 ? { two: [{ score: a, why: x.why }, { score: b, why: y.why }] } : {}) }; }), total = Math.round(items.reduce((a, x) => a + x.score, 0) * 5 / Math.max(1, items.length));
-    S.result = { ...j, items, total, twice: !!k2, best: clean(j.best), weak: clean(j.weak), ways: j.ways.filter(w => !FAKE.test(w.t + w.how)), points: undefined, at: Date.now() }; S.stage = 'done'; S.title = `${M.title}　${total} 分`; noteKarte({ kind: 'seminar', unit: M.id, points: j.points.filter(p => !p.quote || inText(p.quote, own)) }); await save(); redraw(); $('#koho')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    S.result = { ...j, items, total, twice: !!k2, duo: two1.value?.by === 'claude', best: clean(j.best), weak: clean(j.weak), ways: j.ways.filter(w => !FAKE.test(w.t + w.how)), points: undefined, at: Date.now() }; S.stage = 'done'; S.title = `${M.title}　${total} 分`; noteKarte({ kind: 'seminar', unit: M.id, points: j.points.filter(p => !p.quote || inText(p.quote, own)) }); await save(); redraw(); $('#koho')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (e) { if (work.done(g)) { msg = oops(e); redraw(); } }
 }
 const rank = n => n >= 90 ? 'S' : n >= 80 ? 'A' : n >= 70 ? 'B' : n >= 60 ? 'C' : 'D';
@@ -122,14 +122,14 @@ const words = () => [M.title, M.author, ...U.words.slice(0, 20).map(w => w.w)].f
 
 // —— 畫面 ——
 const turnHtml = (t, i) => t.who === 'me' ? html`<div class="za me"><b>你</b><div><p lang="ja" class="said">${t.ja}</p></div></div>`
-  : html`<div class="za"><b lang="ja">${WHO[t.who].n}<small lang="zh-Hant-HK">${WHO[t.who].d}</small></b><div><p lang="ja">${t.react}</p>${t.qm ? html`<p class="dim">你說：「<span lang="ja">${t.qm}</span>」</p>` : ''}${t.qt ? html`<p>${t.at && t.at !== 'own' ? quoteLink(t.qt, t.at) : html`<span class="cite ${t.at ? '' : 'bad'}"><span lang="ja">「${t.qt}」</span><small>${t.at ? '你提供的段落' : '未能在本文找到，不可當作原文'}</small></span>`}</p>` : ''}<p lang="ja"><b>${t.ask}</b></p>
+  : html`<div class="za"><b lang="ja">${WHO[t.who].n}<small lang="zh-Hant-HK">${WHO[t.who].d}${t.by ? '・Claude' : ''}</small></b><div><p lang="ja">${t.react}</p>${t.qm ? html`<p class="dim">你說：「<span lang="ja">${t.qm}</span>」</p>` : ''}${t.qt ? html`<p>${t.at && t.at !== 'own' ? quoteLink(t.qt, t.at) : html`<span class="cite ${t.at ? '' : 'bad'}"><span lang="ja">「${t.qt}」</span><small>${t.at ? '你提供的段落' : '未能在本文找到，不可當作原文'}</small></span>`}</p>` : ''}<p lang="ja"><b>${t.ask}</b></p>
     <div class="row">${[['zh', '中文', '收起中文'], ['hint', '給我提示', '收起提示']].map(([k, on, off]) => html`<button class="quiet" data-act="seminar.see" data-arg="${k + i}" aria-expanded="${open.has(k + i)}">${open.has(k + i) ? off : on}</button>`)}</div>${open.has('zh' + i) ? html`<p class="dim">${t.zh}</p>` : ''}${open.has('hint' + i) ? html`<p class="dim"><b>提示</b>　${t.hint}</p>` : ''}</div></div>`;
 const head = () => html`<p><a href="#seminar" data-act="seminar.list">← ゼミ</a>　<a href="#u-${M.id}">${book.year[M.y].name}「<span lang="ja">${M.title}</span>」</a></p>`;
 function prep() {
   const T = M.mode === 'full' ? book.text[M.text] : null, P = T?.parts.length || 0;
   return html`<div class="band"><div class="in" style="max-width:860px">${head()}<h1 lang="ja">${M.title}　ゼミ</h1><p style="margin:10px 0 4px" lang="ja">${U.meate.ja}</p><p class="dim">${U.meate.zh}</p>
     <p>先交レジュメ（或者直接說出來），然後北川、南兩位同學和教授輪流質疑，你逐條答辯，最後教授講評。用日文最好；一時想不到日文，可以用中文先答。</p>
-    ${isGuide() ? html`<label for="sem-upto"><b>你讀過哪些作品、讀到哪裏</b></label><input type="text" id="sem-upto" data-input="seminar.upto" value="${S.read.upto}" placeholder="例：『ノルウェイの森』上卷讀完；〈螢〉全文"><label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>上面寫的已經讀完，可以談結局${mystery() ? '和真相' : ''}</span></label><details ${raw(S.read.paste ? 'open' : '')}><summary>貼上想討論的段落（可選）</summary><label class="sr" for="sem-paste">作品段落</label><textarea id="sem-paste" lang="ja" rows="4" data-input="seminar.paste">${S.read.paste}</textarea><p class="note">只存在你自己的後端，並送去 OpenAI 作今次討論。同學和教授只會引用這裏的文字。</p></details>`
+    ${isGuide() ? html`<label for="sem-upto"><b>你讀過哪些作品、讀到哪裏</b></label><input type="text" id="sem-upto" data-input="seminar.upto" value="${S.read.upto}" placeholder="例：『ノルウェイの森』上卷讀完；〈螢〉全文"><label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>上面寫的已經讀完，可以談結局${mystery() ? '和真相' : ''}</span></label><details ${raw(S.read.paste ? 'open' : '')}><summary>貼上想討論的段落（可選）</summary><label class="sr" for="sem-paste">作品段落</label><textarea id="sem-paste" lang="ja" rows="4" data-input="seminar.paste">${S.read.paste}</textarea><p class="note">只存在你自己的後端，並送去 OpenAI（接上了 Claude 的話，也會送去 Anthropic）作今次討論。同學和教授只會引用這裏的文字。</p></details>`
       : T ? html`<label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>全文已經讀完，可以談結局</span></label>${!S.read.done && P > 1 ? html`<label for="sem-part">讀到</label> <select id="sem-part" data-change="seminar.part" style="width:auto;max-width:100%">${T.parts.map((p, i) => html`<option value="${i}" ${raw(S.read.part === i ? 'selected' : '')}>第 ${i + 1}／${P} 節${p[0] ? '　' + p[0] : ''}</option>`)}</select>` : ''}` : ''}
     ${U.qs?.length ? html`<details><summary>不知道怎樣定題目</summary><ul style="padding-inline-start:20px">${U.qs.map(q => html`<li><span lang="ja">${q.q}</span><br><span class="dim">${q.z}</span></li>`)}</ul></details>` : ''}
     <label for="sem-r"><b>レジュメ</b></label><textarea id="sem-r" lang="ja" rows="14" data-input="seminar.text" spellcheck="false">${draft}</textarea><div class="row" style="margin:8px 0">${mic.view('seminar.mic')}</div>
@@ -144,11 +144,11 @@ function talk() {
 }
 function verdict() {
   const r = S.result; return html`<section class="paper" id="koho" style="margin-top:22px"><div class="row sp"><h2 lang="ja" style="margin:0">講評</h2><span><b class="mk">${rank(r.total)}</b>　<b>${r.total}</b>／100</span></div><p lang="ja" class="kyo red" style="font-size:19px;margin-top:10px">${r.ja}</p><p class="dim">${r.zh}</p>
-    ${r.items.map(x => html`<div class="q"><div class="row sp"><b lang="ja">${x.k}</b><span class="num"><b class="red">${x.score}</b>／20</span></div>${x.quote ? html`<p class="dim">「<span lang="ja">${x.quote}</span>」</p>` : ''}<p>${x.two ? html`兩次評分相差較大。一次 ${x.two[0].score} 分：${x.two[0].why}<br>另一次 ${x.two[1].score} 分：${x.two[1].why}` : x.why}</p><p><b>下次</b>　${x.next}</p></div>`)}
+    ${r.items.map(x => html`<div class="q"><div class="row sp"><b lang="ja">${x.k}</b><span class="num"><b class="red">${x.score}</b>／20</span></div>${x.quote ? html`<p class="dim">「<span lang="ja">${x.quote}</span>」</p>` : ''}<p>${x.two ? html`兩次評分相差較大。${r.duo ? 'GPT' : '一次'} ${x.two[0].score} 分：${x.two[0].why}<br>${r.duo ? 'Claude' : '另一次'} ${x.two[1].score} 分：${x.two[1].why}` : x.why}</p><p><b>下次</b>　${x.next}</p></div>`)}
     <div class="q">${r.best.quote ? html`<p><b>今日最好的一句</b>　「<span lang="ja">${r.best.quote}</span>」</p><p class="dim">${r.best.why}</p>` : ''}<p><b>可以答得更好</b>　${r.weak.quote ? html`「<span lang="ja">${r.weak.quote}</span>」` : ''}</p><p class="dim">${r.weak.why}</p><p lang="ja">${r.weak.better} <small class="tag" lang="zh-Hant-HK">AI 示範</small></p></div>
     <div class="q"><b>接着做</b><ol style="padding-inline-start:22px;margin:6px 0">${r.next.map(x => html`<li>${x}</li>`)}</ol></div>
     ${r.ways.length ? html`<div class="q"><b>可以發展的方向</b>${r.ways.map(w => html`<p style="margin:8px 0 0">${w.t}<br><span class="dim">${w.how}　搜尋：<span lang="ja">${w.words}</span></span></p>`)}</div>` : ''}
-    ${aiNote(`分數和意見是 AI 的判斷，${r.twice === false ? '這次只評到一次' : r.twice ? '分開評了兩次再取平均' : '只評了一次'}；引用你的話已逐字核對。`)}<div class="q"><b>先行研究</b>${S.refs ? html`<div class="said" style="margin-top:6px">${segHtml(S.refs.segs)}</div>${citeList(S.refs.cites)}<p class="note">連結由網上搜尋得來，引用之前要自己打開核對。</p>` : html`<p class="note">方向不等於文獻。要找真的論文，請老師上網搜尋，每一項都會附連結。</p>`}${busyWeb ? html`<div class="said" id="sem-web">${webText}</div>${work.view('seminar.stop')}` : html`<button data-act="seminar.search">${S.refs ? '再找一次' : '上網找先行研究'}</button>`}</div></section>
+    ${aiNote(`分數和意見是 AI 的判斷，${r.twice === false ? '這次只評到一次' : r.duo ? '由 GPT 和 Claude 各自評分再取平均' : r.twice ? '分開評了兩次再取平均' : '只評了一次'}；引用你的話已逐字核對。`)}<div class="q"><b>先行研究</b>${S.refs ? html`<div class="said" style="margin-top:6px">${segHtml(S.refs.segs)}</div>${citeList(S.refs.cites)}<p class="note">連結由網上搜尋得來，引用之前要自己打開核對。</p>` : html`<p class="note">方向不等於文獻。要找真的論文，請老師上網搜尋，每一項都會附連結。</p>`}${busyWeb ? html`<div class="said" id="sem-web">${webText}</div>${work.view('seminar.stop')}` : html`<button data-act="seminar.search">${S.refs ? '再找一次' : '上網找先行研究'}</button>`}</div></section>
     <div class="row" style="margin-top:16px"><button class="pri" data-act="seminar.talk">用說話再答辯一次</button><button data-act="seminar.again">改好レジュメ再發表</button><a class="btn" href="#karte">看病歷</a></div>`;
 }
 const pickList = () => html`<div class="band"><div class="in"><h1>ゼミ</h1><p style="max-width:44em;margin-top:8px">大學的演習：你發表自己的讀法，兩個立場不同的同學和教授輪流質疑，你答辯，最後教授評分。</p>
