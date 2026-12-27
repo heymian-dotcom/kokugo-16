@@ -5,7 +5,7 @@ import { tokenize } from './tok.js';
 // 作品全文搜尋、引文核對、查字典：給老師（模型）用的工具，也給網頁核對老師說的話。這個檔案不碰畫面，畫面在 cite.js。
 // 全文在 data/works.json（約 1.2MB 壓縮），用例索引在 data/uses.json，都由 tools/works.py 產生，第一次用到才下載。
 
-const RUBY = /\{([^{}:;]+)[:;][^{}]+\}/g, OWN = new Set(['buntai']); // OWN：本站寫的練習文章，不當作作品用例
+const RUBY = /\{([^{}:;]+)[:;][^{}]+\}/g, own = id => book.text[id] && !book.text[id].base; // OWN：本站寫的練習文章，不當作作品用例
 const pause = () => new Promise(f => setTimeout(f, 0));
 let P = null;
 /** → {list:[{id, unit?, heads?, title, author, parts:[[段落…]…]}], by:Map} */
@@ -98,7 +98,7 @@ export async function examples(word, { n = 5, r } = {}) {
 /** 逐字搜尋。forms：同一個詞的不同字面；author：作者名的一部分 → {total, works:[[作品, 次數]], hits} */
 export async function search(forms, { n = 10, author, perWork = 2 } = {}) {
   const F = [...new Set((Array.isArray(forms) ? forms : [forms]).map(s => String(s ?? '').replace(RUBY, '$1').trim()).filter(Boolean))].slice(0, 8), { list } = await works(), hits = [], count = []; let total = 0, k = 0; if (!F.length) return { total: 0, works: [], hits };
-  const who = author && flat(author), pool = list.filter(w => !OWN.has(w.id) && (!who || flat(w.author).includes(who) || flat(w.title).includes(who)));
+  const who = author && flat(author), pool = list.filter(w => !own(w.id) && (!who || flat(w.author).includes(who) || flat(w.title).includes(who)));
   for (const w of pool) {
     if (++k % 10 === 0) await pause(); let c = 0; const L = [];
     w.parts.forEach((ps, part) => ps.forEach((s, para) => { for (const f of F) for (let i = s.indexOf(f); i >= 0; i = s.indexOf(f, i + f.length)) { c++; if (L.length < 40) L.push([part, para, i, f.length]); } }));
@@ -122,7 +122,7 @@ export const TOOLS = {
   web: { type: 'web_search', search_context_size: 'medium', user_location: { type: 'approximate', country: 'JP', timezone: 'Asia/Tokyo' } },
 };
 /** 收錄了甚麼，放進系統提示，令模型知道可以取哪些原文 */
-export const catalogue = () => book.texts.filter(t => !OWN.has(t.id)).map(t => `${t.id}＝${t.author}「${t.title}」${t.parts.length > 1 ? `（${t.parts.length}節）` : ''}`).join('；');
+export const catalogue = () => book.texts.filter(t => !own(t.id)).map(t => `${t.id}＝${t.author}「${t.title}」${t.parts.length > 1 ? `（${t.parts.length}節）` : ''}`).join('；');
 const RUN = {
   async lookup({ word, reading }) {
     word = String(word || '').trim().slice(0, 30); let L = await look(word, reading || ''), why = ''; if (!L.length) { const h = (await scan(word))[0]; if (h) { L = h.list; why = h.why ? `${word}＝${h.form} 的${h.why}` : ''; } }

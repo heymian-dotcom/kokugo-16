@@ -78,7 +78,7 @@ function setup() {
   <h2 style="margin-top:20px">題目</h2><div class="stage td-q">${ASKS.map((q, i) => html`<button data-act="taidan.q" data-arg="${i}" lang="ja" aria-pressed="${live.drafts[key()] === q}">${q}</button>`)}</div><label for="td-q">或者自己寫</label><textarea id="td-q" rows="2" data-input="taidan.ask" placeholder="中文或日文都可以">${live.drafts[key()] || ''}</textarea><p class="note">兩位會各自讀一次全文，用最高強度思考，之後互相反駁，要等一段時間；篇幅愈長愈久，也愈貴。</p><button class="pri" data-act="taidan.start">開始對談</button>`;
 }
 function home() {
-  const F = filter.trim(), A = book.texts.filter(t => t.id !== 'buntai' && (!F || (t.title + t.author).includes(F)));
+  const F = filter.trim(), A = book.texts.filter(t => t.base && (!F || (t.title + t.author).includes(F)));
   return html`<h1>対談</h1><p style="max-width:44em;margin-top:8px">兩位老師 GPT 和 Claude 讀同一篇作品的全文，各自提出讀法，再互相反駁。最後由你判斷，他們會回應你。</p>${ready === false ? html`<div class="ans" style="margin:14px 0"><p>要先接上 Claude 才可以用。</p><a class="btn" href="guide.html#claude">看怎樣接上</a></div>` : ''}
   ${L.length ? html`<h2 style="margin-top:22px">以前的對談</h2><ul class="rows lk">${L.map(x => html`<li><a class="grow" href="#taidan-open-${x.id}"><span lang="ja">${x.title}</span><span class="note">${x.data?.q || ''}　${ago(x.at)}</span></a>${delBtn('taidan.del', x.path)}</li>`)}</ul>` : ''}
   <h2 style="margin-top:22px">選一篇</h2><label class="sr" for="td-f">找作品或作者</label><input type="search" id="td-f" data-input="taidan.filter" value="${filter}" placeholder="作品或作者"><div class="stage" id="td-l">${A.map(card)}</div>`;

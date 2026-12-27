@@ -24,14 +24,14 @@ export const voices = word => { const have = { system: sys.length > 0, claude: !
 export const voiceInfo = () => ({ claude: !!T && !denied, by: cloud.in ? 'AI 老師' : 'Claude', system: sys.map(v => v.name) });
 export function paint() { document.body?.classList.toggle('has-voice', voices().length > 0); emit({}); }
 export const speaking = () => cur?.id ?? null;
-export function hush() { const c = cur; cur = null; if (!c) return; if (c.by === 'claude') T?.stop?.().catch?.(() => {}); else synth?.cancel(); emit({ id: null }); }
+export function hush() { const c = cur; cur = null; if (!c) return; if (c.by === 'claude') T?.stop?.().catch?.(() => {}); else { c.cancelWait?.(); synth?.cancel(); } emit({ id: null }); }
 
 /** 自己的後端用不了時，改用裝置的聲音繼續，但要說明原因（例如到了用量上限） */
 const complain = e => import('./oai.js').then(m => toast(m.aiMessage(e))).catch(() => {});
 
 /** 朗讀一句或一組句子。lines：字串或字串陣列；onVoice 會收到 {id, line}。讀完才 resolve；被打斷則 reject */
-export async function say(what, { id = 'x', from = 0, rate = store.prefs.rate, title } = {}) {
-  hush(); const lines = (Array.isArray(what) ? what : [what]).map(s => String(s).replace(/[〜～]/g, '').trim() || '、'); const me = cur = { id, line: from, title: title || document.querySelector('#main h1')?.textContent };
+export async function say(what, { id = 'x', from = 0, rate = store.prefs.rate, title, speaker, echo } = {}) {
+  hush(); const lines = (Array.isArray(what) ? what : [what]).map(s => String(s).replace(/[〜～]/g, '').trim() || '、'); const me = cur = { id, line: from, speaker, echo, title: title || document.querySelector('#main h1')?.textContent };
   let err = { code: 'unavailable' };
   try {
     for (const by of voices(id === 'word')) {
@@ -57,7 +57,16 @@ const ENGINE = {
   async system(lines, me, rate) {
     for (let i = me.line; i < lines.length; i++) {
       if (cur !== me) throw { code: 'stopped' }; me.line = i; emit({ id: me.id, line: i });
-      await new Promise((ok, no) => { const u = me.u = new SpeechSynthesisUtterance(lines[i]); u.lang = 'ja-JP'; u.rate = rate; if (sys[0]) u.voice = sys[0]; u.onend = ok; u.onerror = e => no({ code: e.error }); synth.speak(u); });
+      const at = performance.now();
+      await new Promise((ok, no) => { const u = me.u = new SpeechSynthesisUtterance(lines[i]); u.lang = 'ja-JP'; u.rate = rate; if (sys[0]) u.voice = sys.find(v => v.name === me.speaker) || sys.find(v => /premium|enhanced|高品質|拡張/i.test(v.name)) || sys[0]; u.onend = ok; u.onerror = e => no({ code: e.error }); synth.speak(u); });
+      if (cur === me && me.echo?.()) {
+        emit({ id: me.id, line:i, echo:true });
+        await new Promise(ok => {
+          const t = setTimeout(ok, Math.min(45000, performance.now() - at + 600));
+          me.cancelWait = () => { clearTimeout(t); ok(); };
+        });
+        me.cancelWait = null;
+      }
     }
   },
 };

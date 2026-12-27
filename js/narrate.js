@@ -16,7 +16,7 @@ import { saveWork, getWork } from './karte-core.js';
 // 畫面底部的播放列（#dock）全站共用一條：課文頁、#narrate 頁、電台都經 listen() 播放。讀音規則在 yomi.js，離線下載在 offline.js。
 
 // —— 收聽設定：只關這部裝置的事，不同步 ——
-const KEY = 'kokugo16.ear', EAR = { voice: 'marin', rate: 0, base: 0, drama: false, tap: false, zh: 'yue', next: true };
+const KEY = 'kokugo16.ear', EAR = { voice: 'marin', rate: 0, base: 0, drama: false, echo: false, recital: false, tap: false, zh: 'yue', next: true };
 let ear = { ...EAR }; try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k of Object.keys(EAR)) if (typeof v[k] === typeof EAR[k]) ear[k] = v[k]; } catch { /* 用預設 */ }
 const setEar = v => { Object.assign(ear, v); try { localStorage.setItem(KEY, JSON.stringify(ear)); } catch { /* 只記在這次打開 */ } };
 export const earSet = () => ({ ...ear, rate: rateNow() });
@@ -30,6 +30,7 @@ const sexOf = v => VOICES.find(x => x[0] === v)?.[1];
 // —— 語氣。只影響怎樣讀，不影響讀甚麼 ——
 export const STYLE = {
   read: '日本の国語教師が教室で範読するように、標準語で、落ち着いてはっきり読む。文の意味のまとまりで自然に抑揚をつけ、句点で一呼吸おく。大げさに演じない。',
+  recital: '自然な標準語で文学作品を朗読する。意味のまとまりを保ち、情景の変化や余韻を間で伝える。地の文から会話へ移るときは息や声の表情をさりげなく変える。詩は行をまたぐ意味の流れを大切にする。歌わず、過度に芝居がからず、語尾まで丁寧に。',
   easy: '小学校の先生が低学年の子どもに読み聞かせるように、標準語で、ゆっくり、やさしく、はっきり読む。文節の切れ目をわずかにあける。',
   koten: '古文の朗読。ゆったりとした調子で、意味の切れ目に間をおく。ひらがなは書いてあるとおりの現代の発音で読む。',
   word: '単語の読み上げ。標準語のアクセントで、一語をはっきり、ふつうの速さで読む。',
@@ -39,7 +40,7 @@ export const STYLE = {
 };
 const styleOf = (l, y = 'j1') => l.lang === 'zh' ? STYLE.zh[ear.zh] : l.style || (l.koten ? STYLE.koten : /^e[12]/.test(y) ? STYLE.easy : STYLE.read);
 /** 顯示用的一句 → 要合成的一句。who：n 旁白，b 第二把聲音 */
-export function voiceLine(l, y) { return l.wait ? { wait: l.wait, line: l.n } : { line: l.n, text: l.say, lang: l.lang || 'ja', voice: l.voice || (l.who === 'b' ? partner() : ear.voice), style: styleOf(l, y) }; }
+export function voiceLine(l, y, recital = false) { return l.wait ? { wait: l.wait, line: l.n } : { line: l.n, text: l.say, lang: l.lang || 'ja', voice: l.voice || (l.who === 'b' ? partner() : ear.voice), style: recital && !l.koten && !l.style ? STYLE.recital : styleOf(l, y) }; }
 const partner = () => sexOf(ear.voice) === '女' ? 'cedar' : 'marin';
 
 // —— 睡着了就停 ——
@@ -48,7 +49,7 @@ let touched = Date.now(), chain = 0, sleep = 0, sleepT = 0, napV = '0'; // sleep
 const hand = () => { touched = Date.now(); chain = 0; }; for (const k of ['pointerdown', 'keydown']) addEventListener(k, hand, { capture: true, passive: true }); onHand(hand);
 /** 可不可以接着讀 L。不可以就說明，按播放才由 next 接着讀 */
 function goOn(L, y, next) {
-  const end = sleep === 'end'; if (!end && (!ear.drama && allHere(L.map(l => voiceLine(l, y))) || ++chain < 3 && Date.now() - touched < 45 * 60000)) return true;
+  const end = sleep === 'end'; if (!end && (!ear.drama && allHere(L.map(l => voiceLine(l, y, ear.recital))) || ++chain < 3 && Date.now() - touched < 45 * 60000)) return true;
   sleep = 0; napV = '0'; S.next = next; S.note = end ? '讀完這一節，已停下。' : '已連續讀了一段時間，先停在這裏。按播放就讀下一節。'; paint(); return false;
 }
 const nap = () => { if (!sleep || sleep === 'end' || Date.now() < sleep) return; sleep = 0; napV = '0'; clearTimeout(sleepT); S.note = '定時到了，已暫停。'; S.noteAt = S.line; setTimeout(() => { pause(); globalThis.speechSynthesis?.cancel(); paint(); }); };
@@ -67,10 +68,12 @@ export const listening = () => job && { id: job.id, line: S.line, state: S.state
  */
 export function listen(j) {
   unlock(); hush(); if (j) { job = { ...j, base: j.lines }; S = { state: 'loading', line: null, note: j.note || '', load: null, busy: '' }; } if (!job) return;
-  const me = job, L = me.lines.filter(l => l.lang !== 'zh' || ear.zh !== 'none'), from = me.from ?? L[0]?.n ?? 0; ready().then(() => {
+  S.echo = false; const me = job, L = me.lines.filter(l => l.lang !== 'zh' || ear.zh !== 'none'), from = me.from ?? L[0]?.n ?? 0; ready().then(() => {
     if (job !== me) return;
-    play(toItems(L.map(l => voiceLine(l, me.y))), {
+    play(toItems(L.map(l => voiceLine(l, me.y, me.kind === 'page' && ear.recital))), {
       id: 'dock', from, rate: rateNow(), gap: me.gap ?? 220, ahead: 6, title: me.title, artist: me.sub ? me.sub + '・AI 語音' : undefined,
+      echo: () => me.kind === 'page' && ear.echo,
+      onEcho: v => { if (job === me) { S.echo = v; paint(); } },
       onLine: ({ line }) => { if (job !== me) return; S.line = me.from = line; if (S.noteAt !== line) S.note = ''; me.mark?.(line); nap(); paint(); tell(); },
       onMiss: (item, e) => { // 讀不準、斷線、到了用量上限：這一句改用裝置的聲音，並說明原因
         if (job !== me || ['cancelled', 'login_required', 'stopped'].includes(e?.code)) return null; const p = deviceSay(item.text, { rate: rateNow(), lang: item.lang }); if (!p) return null;
@@ -90,16 +93,19 @@ addEventListener('hashchange', () => { if (job?.kind === 'page' && !location.has
 
 const I = { play: 'M7 4.500v15l12-7.500z', pause: 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', prev: 'M6 5h2.500v14H6zM19 5v14L9.500 12z', next: 'M15.500 5H18v14h-2.500zM5 5v14l9.500-7z', shut: 'M6.400 5 12 10.600 17.600 5 19 6.400 13.400 12 19 17.600 17.600 19 12 13.400 6.400 19 5 17.600 10.600 12 5 6.400z' };
 const icon = k => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>`;
-const status = () => { const L = job.lines, k = S.line == null ? 0 : L.filter(l => l.n <= S.line).length; return S.note || S.busy || (S.load ? `下載中 ${S.load.done}／${S.load.all} 句　${mb(S.load.size)}` : S.state === 'loading' ? S.slow ? '老師正在想怎樣讀，請等一等' : '正在準備聲音' : `${k}／${L.length}　AI 語音`); };
+const status = () => { const L = job.lines, k = S.line == null ? 0 : L.filter(l => l.n <= S.line).length; return S.note || S.busy || (S.echo && S.state === 'playing' ? '到你跟讀' : '') || (S.load ? `下載中 ${S.load.done}／${S.load.all} 句　${mb(S.load.size)}` : S.state === 'loading' ? S.slow ? '老師正在想怎樣讀，請等一等' : '正在準備聲音' : `${k}／${L.length}　AI 語音`); };
 let drawn = '';
 /** 每讀一句都會叫：只有按鈕有變才重畫，否則打開中的速度選單會被關掉 */
 function paint() {
   let d = $('#dock'); document.body.classList.toggle('docked', !!job); if (!job) { d?.remove(); drawn = ''; return; }
   if (!d) { drawn = ''; d = document.createElement('div'); d.id = 'dock'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', '朗讀播放列'); document.body.append(d); }
-  const on = S.state === 'playing' || S.state === 'loading', shape = [job.id, job.title, on, rateNow(), !!job.cast, ear.drama, !!job.inside, ear.tap, !!S.load, napV, S.miss?.line, String(cureLink(S.note))].join(); if (shape === drawn) { $('#dock .note').textContent = status(); return; } drawn = shape; const b = document.activeElement?.closest?.('#dock [data-act]')?.dataset.act;
+  const on = S.state === 'playing' || S.state === 'loading', shape = [job.id, job.title, on, rateNow(), !!job.cast, ear.drama, ear.echo, ear.recital, !!job.inside, ear.tap, !!S.load, napV, S.miss?.line, String(cureLink(S.note))].join(); if (shape === drawn) { $('#dock .note').textContent = status(); return; } drawn = shape; const b = document.activeElement?.closest?.('#dock [data-act]')?.dataset.act;
   put(d, html`<div class="dk"><button class="go" data-act="narrate.toggle" aria-label="${on ? '暫停' : '播放'}">${icon(on ? 'pause' : 'play')}</button><button data-act="narrate.prev" aria-label="上一句">${icon('prev')}</button><button data-act="narrate.next" aria-label="下一句">${icon('next')}</button>
     <div class="grow"><b lang="ja">${job.title}</b><span class="note" role="status">${status()}</span></div><button data-act="narrate.close" aria-label="停止並收起">${icon('shut')}</button></div>
   <div class="dk opt">${cureLink(S.note)}${S.miss ? html`<button data-act="narrate.retry">再試 AI 讀不準的一句</button>` : ''}<label class="sr" for="dk-r">速度</label><select id="dk-r" data-change="narrate.rate">${RATES.map(r => html`<option value="${r}" ${raw(Math.abs(r - rateNow()) < 0.04 ? 'selected' : '')}>${r.toFixed(1)} 倍</option>`)}</select>
+    ${job.kind === 'page' ? html`<button data-act="narrate.replay">重聽</button>
+      <button data-act="narrate.echo" aria-pressed="${ear.echo}">逐句跟讀</button>
+      ${!job.lines.some(l => l.koten) ? html`<button data-act="narrate.recital" aria-pressed="${ear.recital}">朗誦</button>` : ''}` : ''}
     ${job.cast ? html`<button data-act="narrate.drama" aria-pressed="${ear.drama}">分角色讀</button>` : ''}${job.inside ? html`<button data-act="narrate.tap" aria-pressed="${ear.tap}">點句跳讀</button>` : ''}${job.pack ? html`<button data-act="narrate.save">${S.load ? '取消下載' : '下載'}</button>` : ''}<label class="sr" for="dk-s">定時停止</label><select id="dk-s" data-change="narrate.sleep">${NAPS.map(([v, t]) => html`<option value="${v}" ${raw(v === napV ? 'selected' : '')}>${t}</option>`)}</select><a class="btn" href="#narrate">設定</a></div>`);
   if (b) $(`#dock [data-act="${b}"]`)?.focus({ preventScroll: true });
 }
@@ -119,7 +125,7 @@ function where() {
 }
 /** 沒有課文檔的頁（古文、貼文、講義例句）：由畫面讀回注音 */
 function domLines() {
-  const by = new Map(); for (const e of $$('.txt [data-l]')) { const n = +e.dataset.l, l = by.get(n) || { n, toks: [], yomi: '' }; by.set(n, l); if (e.dataset.say) l.yomi += e.dataset.say; let m = ''; for (const c of e.childNodes) { if (c.nodeName !== 'RUBY') { m += c.textContent; continue; } const rt = c.querySelector('rt'), b = c.textContent.slice(0, c.textContent.length - (rt?.textContent.length || 0)); m += rt ? `{${b}${rt.classList.contains('a') ? ':' : ';'}${rt.textContent}}` : b; } l.toks.push(e.classList.contains('t') ? [m, 1] : m); }
+  const by = new Map(); for (const e of $$($('.focused [data-koten]') ? '.focused .txt [data-l]' : '.txt [data-l]')) { const n = +e.dataset.l, l = by.get(n) || { n, toks: [], yomi: '' }; by.set(n, l); if (e.dataset.say) l.yomi += e.dataset.say; let m = ''; for (const c of e.childNodes) { if (c.nodeName !== 'RUBY') { m += c.textContent; continue; } const rt = c.querySelector('rt'), b = c.textContent.slice(0, c.textContent.length - (rt?.textContent.length || 0)); m += rt ? `{${b}${rt.classList.contains('a') ? ':' : ';'}${rt.textContent}}` : b; } l.toks.push(e.classList.contains('t') ? [m, 1] : m); }
   const L = [...by.values()], hist = isHist(L.map(l => l.toks.map(t => typeof t === 'string' ? t : t[0]).join('')).join('')), hint = ownOf([{ p: L.map(l => ['', 0, l.toks]) }]);
   return L.map(l => ({ n: l.n, plain: bareOf(l.toks.map(t => typeof t === 'string' ? t : t[0]).join('')).trim(), koten: !!l.yomi, say: l.yomi ? kotenSay(l.toks.map(t => typeof t === 'string' ? t : t[0]).join(''), l.yomi) : sayTokens(l.toks, { hist, hint }) })).filter(l => /[ぁ-ヿ一-龯々]/.test(l.plain));
 }
@@ -127,19 +133,19 @@ const markPage = n => { $$('.txt .on').forEach(x => x.classList.remove('on')); i
 const insidePage = e => { const l = e.closest?.('.txt [data-l]'); return l ? +l.dataset.l : null; };
 /** 課文頁「聽老師讀」：由畫面上看得見的一句開始。from：指定句 */
 export async function page(from) {
-  if (job?.kind === 'page' && from == null) { toggle(); return; } const box = $('#txt') || $('.txt'); if (!box) return; unlock(); hush(); const w = where(), at = location.hash;
+  if (job?.kind === 'page' && from == null && job.same?.()) { toggle(); return; } const box = $('.focused .txt') || $('#txt') || $('.txt'); if (!box) return; unlock(); hush(); const w = where(), at = location.hash;
   from ??= firstSeen(box); await yomiReady(); let L; try { L = w.text ? await textLines(w.text, w.part) : domLines(); } catch { toast('課文載入不到，檢查網絡後再試'); return; } if (location.hash !== at || !L.length) return;
   const head = L.find(l => l.n >= from) || L[0], title = $('#main h1')?.textContent || '課文', key = w.text ? `t-${w.text}-${w.part}` : `d-${hash(L.map(l => l.plain).join('')).toString(36)}`;
   tally({ t: { 聽讀: [1, 0] } });
   const same = () => { const v = where(); return location.hash.split('--')[0] === at.split('--')[0] && v.text === w.text && (v.part ?? 0) === (w.part ?? 0) && !!$('.txt [data-l]'); };
-  const j = { id: key, kind: 'page', title, y: w.y, lines: L, from: head.n, mark: n => { if (n != null && !same()) { close(); return; } markPage(n); }, inside: insidePage, pack: { go: at.slice(1).split('--')[0] }, cast: w.text && L.some(l => l.plain.includes('「')) ? () => castLines(w.text, w.part, L, w.y) : null,
+  const j = { id: key, kind: 'page', same, title, y: w.y, lines: L, from: head.n, mark: n => { if (n != null && !same()) { close(); return; } markPage(n); }, inside: insidePage, pack: { go: at.slice(1).split('--')[0] }, cast: w.text && L.some(l => l.plain.includes('「')) ? () => castLines(w.text, w.part, L, w.y) : null,
     end: async () => { // 自動翻到下一節再讀
       if (!ear.next || !same() || !w.text || !book.text[w.text].parts[w.part + 1]) return; const next = await textLines(w.text, w.part + 1).catch(() => null); if (job?.id !== key || !next || !goOn(next, w.y, turn)) return; turn();
     } }, turn = async () => {
       const b = $(`#main [data-act=part][data-arg="${w.part + 1}"]`); if (w.lib) location.hash = `t-${w.text}--${w.part + 1}`; else if (b) b.click(); else return;
       for (let i = 0; i < 60; i++) { await new Promise(f => setTimeout(f, 100)); if (job?.id !== key) return; if (where().part === w.part + 1 && $('.txt [data-l]')) { page(0); return; } } };
   listen(j); if (ear.drama && j.cast) drama(true);
-  const r = box.getBoundingClientRect(); if (r.top > innerHeight * 0.3 || box.classList.contains('v') && Math.abs(r.top - 130) > 60) scrollBy({ top: r.top - 130, behavior: 'smooth' }); // 播放列遮住底部，把課文移上去
+  const r = box.getBoundingClientRect(); if (!box.closest('.focused') && (r.top > innerHeight * 0.3 || box.classList.contains('v') && Math.abs(r.top - 130) > 60)) scrollBy({ top: r.top - 130, behavior: 'smooth' }); // 播放列遮住底部，把課文移上去
 }
 function toggle() { if (!job) return; if (S.next) { const f = S.next; S.next = null; S.note = ''; unlock(); f(); return; } const V = globalThis.speechSynthesis; if (S.state === 'playing') { if (V?.speaking) { V.pause(); S.state = 'paused'; paint(); } else pause(); } else if (S.state === 'paused') { if (V?.paused && V.speaking) { V.resume(); S.state = 'playing'; paint(); } else resume(); } else if (S.state !== 'loading') listen(); else stop(); }
 
@@ -234,6 +240,9 @@ const me = {
   leave() { loading?.abort(); if (!cloud.in || job?.kind === 'list') close(); },
   acts: {
     page: () => page(), toggle, close,
+    replay: () => step(0),
+    echo: () => { setEar({echo:!ear.echo}); if (S.echo && !ear.echo) step(1); paint(); toast(ear.echo ? '每句讀完會留時間讓你跟讀' : '連續朗讀'); },
+    recital: () => { setEar({recital:!ear.recital}); listen(); toast(ear.recital ? '改用朗誦語氣，會重新合成聲音' : '改用課堂範讀'); },
     prev: () => step(-1), next: () => step(1),
     retry: () => { const m = S.miss; if (!m) return; S.miss = null; tryAgain(m.text, m.opt); jump(m.line); },
     tap: () => { setEar({ tap: !ear.tap }); paint(); toast(ear.tap ? '點課文任何一句，就由那裏讀起' : '點課文照常查字典'); },
@@ -252,7 +261,7 @@ function step(d) { if (!job) return; const N = [...new Set(job.lines.filter(l =>
 /** 下載播放列現在這一份 */
 async function save() {
   const j = job; if (!j) return; if (S.load) { abort?.abort(); return; } const ac = abort = new AbortController(); S.load = { done: 0, all: 0, size: 0 }; paint();
-  try { const p = await download(j.lines.filter(l => l.lang !== 'zh' || ear.zh !== 'none').map(l => voiceLine(l, j.y)), { id: j.id, title: j.title, kind: 'read', go: j.pack.go, signal: ac.signal, onStep: v => { if (job === j) { S.load = v; paint(); } } }); toast(`已下載 ${p.n} 句，${mb(p.size)}${p.miss.length ? `，有 ${p.miss.length} 句未能合成` : ''}`); }
+  try { const p = await download(j.lines.filter(l => l.lang !== 'zh' || ear.zh !== 'none').map(l => voiceLine(l, j.y, j.kind === 'page' && ear.recital)), { id: j.id, title: j.title, kind: 'read', go: j.pack.go, signal: ac.signal, onStep: v => { if (job === j) { S.load = v; paint(); } } }); toast(`已下載 ${p.n} 句，${mb(p.size)}${p.miss.length ? `，有 ${p.miss.length} 句未能合成` : ''}`); }
   catch (e) { const t = storeMsg(e) || aiMessage(e); if (t) toast(t); } finally { if (job === j) { S.load = null; paint(); } }
 }
 async function whole() {

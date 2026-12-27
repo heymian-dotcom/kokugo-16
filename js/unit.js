@@ -2,7 +2,7 @@ import { $, html, raw, toast, ago, uid } from './dom.js';
 import { store, saveItem, saveText, flushNow, tally } from './store.js';
 import { book, load, unitFull, unitsOf, live, go } from './live.js';
 import { board } from './board.js';
-import { body, toolbar, mountText, showLine, rb, furiClass, fs, kyo } from './reader.js';
+import { body, toolbar, showLine, rb, furiClass, fs, kyo } from './reader.js';
 import { openQuiz, paper } from './quiz.js';
 import { aiError, redPen, seeAnswer, seeYaku } from './ai.js';
 import { askView } from './ask-box.js';
@@ -31,10 +31,11 @@ export const unitView = {
     return html`<div class="band" style="padding-bottom:0"><div class="in"><p style="margin-bottom:8px"><a href="#year-${m.y}">← ${y.name}</a>　<span class="note">${m.when}　${m.kind}${u.hours ? `　約 ${u.hours} ${m.y[0] === 'u' ? '回' : '課時'}` : ''}</span></p>
     <h1 lang="ja" class="${e}">${m.title}</h1>${m.author ? html`<p class="dim" lang="ja" style="margin:6px 0 0">${m.author}</p>` : ''}${tab === 'text' ? html`<p style="margin:12px 0 4px;max-width:46em">${u.lead}</p><p class="note">教科書：<span lang="ja">${m.tb}</span></p>` : ''}
     <div class="tabs" role="tablist">${TABS[m.mode].map(([k, n]) => html`<button role="tab" aria-selected="${tab === k}" data-act="tab" data-arg="${k}">${n}${k === 'test' && prog(m.id).best != null ? `　${prog(m.id).best}` : ''}</button>`)}</div></div></div>
-    <div class="band" style="padding-top:14px"><div class="in">${PANE[tab]()}
+    <div class="band" style="padding-top:14px"><div class="in">${tab === 'text' && m.mode === 'guide' ? companions() : ''}${PANE[tab]()}
+    ${tab === 'text' && m.mode !== 'guide' ? companions() : ''}
     <div class="row sp" style="margin-top:36px;border-top:1px solid var(--line);padding-top:16px">${L[i - 1] ? html`<a class="btn" href="#u-${L[i - 1].id}" lang="ja">← ${L[i - 1].title}</a>` : html`<span></span>`}${L[i + 1] ? html`<a class="btn" href="#u-${L[i + 1].id}" lang="ja">${L[i + 1].title} →</a>` : html`<a class="btn" href="#year-${m.y}">回到${y.name}</a>`}</div></div></div>`;
   },
-  mount() { if (tab !== 'text') return; if (m.mode === 'full') mountText(); if (jump != null) { showLine(jump); jump = null; } },
+  mount() { if (tab !== 'text') return; if (jump != null) { showLine(jump); jump = null; } },
   leave() { keepAll(); },
 };
 // 寫下的字（發問的答案、作文）：停手 1.5 秒就自動儲存；離開這一頁、收起或重新整理時馬上存
@@ -85,7 +86,8 @@ let lineNo = 0;
 function koten() {
   lineNo = 0; const V = store.prefs.vert;
   return html`${toolbar('')}${u.text.map((t, i) => html`<section style="margin:8px 0 34px"><h2 lang="ja">${t.t}</h2>${t.kanbun ? html`<div class="kan" lang="zh-Hant">${t.kanbun.split('\n').map(l => html`<div>${l}</div>`)}</div><p class="note">上面是漢文原文（白文）。日本學生不是用中文讀，而是按「訓読」規則改成下面的日文語序朗讀。</p>` : ''}
-    <div class="txt ${V ? 'v' : 'h'} ${kyo(g())} ${furiClass(store.prefs.furi === 'grade' ? 'all' : store.prefs.furi)}" style="${fs()}${V ? ';height:auto;max-height:min(68vh,600px)' : ''}" lang="ja" ${i ? '' : raw('id="ktxt"')}>${t.ja.map((l, k) => html`<p><span data-l="${lineNo++}" data-say="${t.yomi[k] || ''}">${raw(rb(l, 0) || '　')}</span></p>`)}</div>
+    <button data-act="read-koten" data-arg="${i+1}">專注閱讀</button>
+    <div data-koten="${i+1}" tabindex="0" class="txt ${V ? 'v' : 'h'} ${kyo(g())} ${furiClass(store.prefs.furi === 'grade' ? 'all' : store.prefs.furi)}" style="${fs()}${V ? ';height:auto;max-height:min(68vh,600px)' : ''}" lang="ja" ${i ? '' : raw('id="ktxt"')}>${t.ja.map((l, k) => html`<p><span data-l="${lineNo++}" data-say="${t.yomi[k] || ''}">${raw(rb(l, 0) || '　')}</span></p>`)}</div>
     <div class="row" style="margin-top:8px"><button data-act="open-a" data-arg="g${i}">${seenZh.has('ag' + i) ? '收起現代語譯' : '看現代語譯與中譯'}</button><button data-act="open-a" data-arg="y${i}">${seenZh.has('ay' + i) ? '收起讀法' : '看讀法（現代發音）'}</button></div>${cloud.in ? html`<label for="d-y-${m.id}-${i}" style="display:block;margin-top:16px"><b lang="ja">自分の現代語訳</b>　<span class="dim">先自己譯，再看參考譯文。老師按助動詞、敬語、主語逐點看。</span></label><textarea id="d-y-${m.id}-${i}" lang="ja" rows="4" data-input="draft" data-arg="y-${m.id}-${i}" style="margin-top:8px">${draft(`y-${m.id}-${i}`)}</textarea><button data-act="see-yaku" data-arg="${i}" style="margin-top:8px">請老師看</button>${replyHtml(`y-${m.id}-${i}`)}` : ''}
     ${seenZh.has('ay' + i) ? html`<div class="ans" lang="ja" style="font-family:var(--kyo);font-size:18px">${t.yomi.map(l => html`<div>${l}</div>`)}</div>` : ''}
     ${seenZh.has('ag' + i) ? html`<div class="ans"><p lang="ja">${t.gendai}</p><p>${t.zh}</p></div>` : ''}
@@ -94,11 +96,20 @@ function koten() {
 }
 function lesson() { return html`${u.lesson.map((s, i) => html`<section style="max-width:820px;margin-bottom:34px"><h2><span lang="ja" class="${kyo(g())}">${s.h}</span>　<span class="dim" style="font-size:16px;font-weight:400">${s.z}</span></h2>${s.b.split('\n').filter(Boolean).map(p => html`<p>${p}</p>`)}${s.table ? html`<div class="scroll"><table><thead><tr>${s.table.head.map(h => html`<th lang="ja">${h}</th>`)}</tr></thead><tbody>${s.table.rows.map(r => html`<tr>${r.map(c => html`<td lang="ja">${c}</td>`)}</tr>`)}</tbody></table></div>` : ''}${s.ex?.length ? html`<div class="ans">${s.ex.map(([j, z]) => html`<p><button class="quiet vo" style="min-height:30px;padding:0 6px" data-act="say-x" data-arg="${j}" aria-label="朗讀例句">♪</button><span lang="ja" class="txt ${kyo(g())}" style="font-size:18px;line-height:1.8">${j}</span><br><span class="dim">${z}</span></p>`)}</div>` : ''}</section>`)}<button class="pri" data-act="tab" data-arg="class">看板書和老師的発問</button>`; }
 const LV = n => `難度 ${'●'.repeat(n)}${'○'.repeat(5 - n)}`;
+const ndl = title => html`<a href="https://ndlsearch.ndl.go.jp/search?keyword=${encodeURIComponent(title)}" target="_blank" rel="noopener">查日本國會圖書館館藏</a>`;
+function companions() {
+  return book.texts.filter(t => t.supplement && t.unit === m.id).map(t => html`<aside class="companion">
+    <span class="note">${t.base ? '延伸閱讀 · 青空文庫原作' : '延伸閱讀 · 本站練習'}　${t.n.toLocaleString()} 字</span>
+    <h3 lang="ja">${t.title}　<small>${t.author}</small></h3><p lang="ja">${t.q}</p>
+    <a class="btn" href="#t-${t.id}">${store.prog['t-' + t.id]?.x ? '繼續閱讀' : '讀這一篇'} →</a></aside>`);
+}
 function guide() {
   const G = u.guide || {};
-  return html`<div class="ans" style="margin-bottom:22px"><b>這一課沒有原文。</b>${u.works ? '這些作品' : '這篇作品'}仍受著作權保護，不能把全文放在這裏。下面是我們自己寫的介紹和讀法；手上有書或電子書的話，可以把段落貼到<a href="#paste">貼文讀解</a>，一樣可以點字查讀音和解釋。</div>
+  return html`<div class="ans" style="margin-bottom:22px"><b>指定作品與版本</b><p>這裏未收錄指定版本全文。上面的延伸閱讀另選材料，課堂討論和測驗仍以指定作品為準。</p>
+    <div class="row"><a class="btn" href="#paste-${m.id}">貼上自己的原文</a>${cloud.in ? html`<a class="btn" href="#photo-book">影書頁來讀</a>` : ''}${u.works ? '' : ndl(m.title.replace(/ /g, ''))}</div>
+    ${Object.entries(store.notes).filter(([k,n]) => k.startsWith('paste-') && n.unit === m.id).map(([k,n]) => html`<p><a href="#paste-${m.id}--${k}">讀我的書摘 · <span lang="ja">${n.title}</span></a></p>`)}</div>
   ${G.plot ? html`<section style="max-width:820px"><h2>內容</h2><p>${G.plot}</p></section>` : ''}
-  ${u.works ? html`<div>${u.works.map(w => html`<section class="q"><div class="row sp"><h3 lang="ja" style="font-size:21px">${w.t}</h3><span class="note">${LV(w.lv)}</span></div><p class="note" lang="ja">${w.a}　${w.y}　${w.p}</p><p>${w.b}</p><p><b>看點</b>　${w.s}</p>${w.u ? html`<a href="${w.u}" target="_blank" rel="noopener">官方頁面</a>` : ''}</section>`)}</div>` : ''}
+  ${u.works ? html`<div>${u.works.map(w => html`<section class="q"><div class="row sp"><h3 lang="ja" style="font-size:21px">${w.t}</h3><span class="note">${LV(w.lv)}</span></div><p class="note" lang="ja">${w.a}　${w.y}　${w.p}</p><p>${w.b}</p><p><b>看點</b>　${w.s}</p>${w.u ? html`<a href="${w.u}" target="_blank" rel="noopener">官方頁面</a>` : ''}　${ndl(w.t)}</section>`)}</div>` : ''}
   <div class="cols" style="margin-top:20px"><section><h2>文體與難度</h2><p>${G.style}</p></section><section><h2>怎樣讀</h2><p>${G.next}</p>${G.where?.length ? html`<h3 style="margin-top:14px">哪裏可以讀到</h3><ul style="padding-inline-start:20px;margin:6px 0">${G.where.map(w => html`<li lang="ja">${w.u ? html`<a href="${w.u}" target="_blank" rel="noopener">${w.n}</a>` : w.n}</li>`)}</ul>` : ''}</section></div>
   <button class="pri" data-act="tab" data-arg="class" style="margin-top:16px">上課</button>`;
 }
