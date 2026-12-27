@@ -43,7 +43,7 @@
 | 3　重新設定登入 | 忘記密碼或失去手機時用。完成新設定後，舊的 passkey、密碼和所有登入都會移除，學習記錄保留。 |
 | 4　費用上限 | 每月 AI 費用到了上限就停用 AI，下個月恢復。預設 200 美元。 |
 | 5　檢查狀態 | 只查看，不作改動。 |
-| 6　Claude 金鑰 | 可選。加入或更換 Anthropic 的 API 金鑰（`sk-ant-api` 開頭，不是 Claude 訂閱），並更新後端。做法見[教程](https://heymian-dotcom.github.io/kokugo-16/guide.html#claude)。 |
+| 6　Claude 金鑰 | 可選。加入或更換 Anthropic 的 API 金鑰（支援 `sk-ant-usr-` 個人金鑰及 `sk-ant-api` 工作區金鑰），並更新後端。做法見[教程](https://heymian-dotcom.github.io/kokugo-16/guide.html#claude)。 |
 
 也可以在指令最後加 `--update`、`--key`、`--claude`、`--reset`、`--limit 50` 或 `--status`，直接執行。
 
