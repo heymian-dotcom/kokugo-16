@@ -7,7 +7,7 @@ const cache = new Map(); // 不用普通物件：萬一 Object.prototype 被寫�
 /** 讀取本 app 的一個 JSON 檔，預設在 data/ */
 export function load(file, dir = 'data/') {
   const at = dir + file; let p = cache.get(at); if (p) return p;
-  p = fetch(at).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); }).catch(e => { cache.delete(at); throw e; }); cache.set(at, p); return p;
+  p = fetch(at, { cache: globalThis.navigator?.onLine === false ? 'force-cache' : 'no-cache' }).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.json(); }).catch(e => { cache.delete(at); throw e; }); cache.set(at, p); return p;
 }
 /** index.json 載入後放在這裏，全站共用 */
 export const book = { years: [], units: [], texts: [], exams: [] };

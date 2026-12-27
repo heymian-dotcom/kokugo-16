@@ -8,6 +8,7 @@ import { voiceInfo, say, hush } from './voice.js';
 import { kanjiRow } from './sheet.js';
 import { aiName } from './ai.js';
 import { cloud } from './cloud.js';
+import { versionPanel } from './updates.js';
 // 字音對照、貼文讀解、課程計劃、設定
 // —— 用廣東話推日文讀音 ——
 let S = null, KT = [], quiz = null, sw = '國立大學';
@@ -76,6 +77,7 @@ export const prefs = {
     const p = store.prefs, V = voiceInfo(), sel = (id, L, v) => html`<select id="${id}" data-change="pref" data-arg="${id}" style="max-width:340px">${L.map(([a, b]) => html`<option value="${a}" ${raw(String(v) === String(a) ? 'selected' : '')}>${b}</option>`)}</select>`;
     const row = (l, c, n) => html`<div class="q"><label for="${l[0]}"><b>${l[1]}</b></label>${n ? html`<p class="note" style="margin:0 0 6px">${n}</p>` : ''}${c}</div>`;
     return html`<div class="band"><div class="in" style="max-width:760px"><h1>設定</h1>
+    ${versionPanel()}
     ${row(['name', '名字'], html`<input type="text" id="name" value="${p.name}" data-change="pref" data-arg="name" maxlength="20" style="max-width:340px">`, '會寫在黑板的「日直」、試卷和通知表上。')}
     ${row(['year', '現在的學年'], sel('year', book.years.map(y => [y.id, y.name]), p.year), '教室會由這一年未完成的課開始。')}
     ${row(['furi', '注音'], sel('furi', [['grade', '只注這個學年未學的字（教科書的做法）'], ['all', '全部注音'], ['author', '只留作者原本的注音'], ['none', '不注音']], p.furi))}
