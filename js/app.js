@@ -10,7 +10,8 @@ import { kanjiView, oneKanji, fiftyView, kanjiActs } from './kanji.js';
 import { reviewView, reviewActs } from './review.js';
 import { sounds, paste, project, prefs, toolActs, toolInput, toolChange } from './tools.js';
 import { quizActs, quizInput, quizChange, setDraw } from './quiz.js';
-import { readerActs, readerChange, tapText } from './reader.js';
+import { readerActs, readerChange, tapText, shown, detachTrack } from './reader.js';
+import { unmountReader, mountReader } from './folio.js';
 import { sheetActs } from './sheet.js';
 import { dropItem } from './store.js';
 import { initMic, reciteActs } from './recite.js';
@@ -37,16 +38,16 @@ let view = null, nav = 'room', turn = 0, last = '';
 const main = $('#main');
 function parse() { let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch { /* 壞的百分號：照原文找，找不到就回教室 */ } h ||= 'room'; for (const [p, v, n] of ROUTES) if (p.endsWith('-') ? h.startsWith(p) : h === p || h.startsWith(p + '-')) return [v, h.slice(p.length).replace(/^-/, ''), n, h]; return [room, '', 'room', 'room']; }
 function paint() {
-  const a = document.activeElement, id = main.contains(a) && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null, x = $('#txt')?.scrollLeft;
-  put(main, view.render()); if (cloud.in && $('#main [data-act^="narrate."]')) bring('narrate').catch(() => {}); // 先下載：按下「聽老師讀」時才下載的話，iPhone 會當作不是手勢而擋住聲音
-  if (x && $('#txt')) $('#txt').scrollLeft = x; view.mount?.(); const c = $('.steps [aria-current]'); if (c) c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2; // 學年列捲到目前的年級
+  const a = document.activeElement, id = main.contains(a) && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  detachTrack(); unmountReader(); put(main, view.render()); if (cloud.in && $('#main [data-act^="narrate."]')) bring('narrate').catch(() => {}); // 先下載：按下「聽老師讀」時才下載的話，iPhone 會當作不是手勢而擋住聲音
+  view.mount?.(); mountReader(shown()); const c = $('.steps [aria-current]'); if (c) c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2; // 學年列捲到目前的年級
   if (id && $('#' + CSS.escape(id))) { const e = $('#' + CSS.escape(id)); e.focus({ preventScroll: true }); try { sel && e.setSelectionRange(...sel); } catch { /* 選單沒有游標 */ } }
 }
 for (const [, v] of ROUTES) v.draw = () => { if (view === v) paint(); };
 setDraw(() => paint());
 async function route() {
-  const [v, arg, n, h] = parse(), t = ++turn, same = h.split('--')[0] === last.split('--')[0]; if (!same) { hush(); view?.leave?.(); } if ($('#sheet').open) $('#sheet').close();
-  const slow = setTimeout(() => { if (t === turn) put(main, html`<div class="band"><p class="think">正在翻到那一頁</p></div>`); }, 250);
+  const [v, arg, n, h] = parse(), t = ++turn, same = h.split('--')[0] === last.split('--')[0]; if (!same) { unmountReader(true); hush(); view?.leave?.(); } if ($('#sheet').open) $('#sheet').close();
+  const slow = setTimeout(() => { if (t === turn) { detachTrack(); unmountReader(); put(main, html`<div class="band"><p class="think">正在翻到那一頁</p></div>`); } }, 250);
   try { await v.need?.(); if (t !== turn) return; await v.enter?.(arg); clearTimeout(slow); if (t !== turn) return; view = v; nav = n; paint(); }
   catch (e) { clearTimeout(slow); if (t !== turn) return; console.error(e); put(main, html`<div class="band"><h1>這一頁打不開</h1><p style="margin:12px 0">可能是網絡中斷。</p><button class="pri" data-act="retry">再試一次</button></div>`); }
   $$('[data-nav]').forEach(e => e.dataset.nav === nav ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'));

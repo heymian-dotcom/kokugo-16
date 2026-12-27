@@ -1,15 +1,14 @@
-import { $, $$, html, raw, esc, put } from './dom.js';
-import { store, setPrefs, saveItem } from './store.js';
-import { gradeOf, kanjiMap } from './dict.js';
+import { $, $$, html, raw, esc, put, toast } from './dom.js';
+import { store, setPrefs } from './store.js';
+import { gradeOf } from './dict.js';
 import { toHira, hasKanji, SEG, CHUNK, ENDS, plainOf } from './jp.js';
 import { openWord } from './sheet.js';
-import { say, hush, speaking, onVoice } from './voice.js';
-import { book } from './live.js';
+import { say, hush, speaking, onVoice, voiceInfo, voices } from './voice.js';
+import { fontSize, folioActs } from './folio.js';
+import { linesOf, ownOf, yomiReady } from './yomi.js';
 import { cloud } from './cloud.js';
 // 課文閱讀器：直排／橫排、四種注音方式、點字查字典、逐句朗讀
 export { plainOf };
-/** 朗讀用文字：作者注了特別讀音的地方改用假名 */
-const sayOf = m => m.replace(SEG, (_, b, k, r) => k === ':' ? r : b);
 const readOf = m => m.replace(SEG, '$3');
 /** 注音顯示：ruby.k 表示這個年級已學過，「學年」模式下隱藏；.b 是自動注音，「原文」模式下隱藏 */
 export function rb(m, g = 0) {
@@ -29,11 +28,9 @@ export function toolbar(id, extra = '') {
   const p = store.prefs; return html`<div class="tool"><button data-act="vert" aria-pressed="${!!p.vert}">${p.vert ? '改為橫排' : '改為直排'}</button>
   <label class="sr" for="furi">注音</label><select id="furi" data-change="furi">${FURI.map(([v, n]) => html`<option value="${v}" ${raw(p.furi === v ? 'selected' : '')}>${n}</option>`)}</select>
   <button data-act="size" data-arg="-1" aria-label="縮小文字">字－</button><button data-act="size" data-arg="1" aria-label="放大文字">字＋</button>
-  ${cloud.in ? html`<button data-act="narrate.page" id="aloud">聽老師讀</button><button data-act="coach.here">讀給老師聽</button><button data-act="seidoku.here">精讀</button>` : html`<button class="vo" data-act="read-aloud" id="aloud">${speaking() === 'txt' ? '停止朗讀' : '朗讀'}</button><button class="mic" data-act="recite">朗讀給老師聽</button>`}${extra}</div>`;
+  ${cloud.in ? html`<button data-act="narrate.page" id="aloud">聽老師讀</button><button data-act="coach.here">讀給老師聽</button><button data-act="seidoku.here">精讀</button>` : html`<button data-act="read-aloud" id="aloud">${speaking() === 'txt' ? '停止朗讀' : '朗讀'}</button><button class="mic" data-act="recite">朗讀給老師聽</button>`}${extra}</div>`;
 }
-const SIZE = [17, 20, 23, 27, 32];
-export const fs = () => `--fs:${SIZE[Math.min(4, Math.max(0, store.prefs.size ?? 1))]}px`;
-
+export const fs = fontSize;
 /** 課文 HTML。d 是 texts/*.json 的內容；words 是本課語句，會加紅線 */
 export function body(d, { id, part = 0, title = '', g = 7, y = 'j1', words = [] }) {
   const W = new Map(words.map(w => [w.w, w])); now = { id, part, data: d, W, title, g, y }; let line = 0;
@@ -73,36 +70,86 @@ const sentence = (s, at) => { let a = at, b = at; while (a > 0 && !/[。！？]/
 /** 畫面上看得見的第一句 */
 export function firstSeen(box) {
   const R = box.getBoundingClientRect(), v = box.classList.contains('v');
-  for (const e of box.querySelectorAll('[data-l]')) { const r = e.getBoundingClientRect(); if (v ? r.left < R.right - 4 && r.right > R.left : r.bottom > Math.max(R.top, 130)) return +e.dataset.l; }
+  for (const e of box.querySelectorAll('[data-l]')) { const r = e.getBoundingClientRect(); if (v ? r.left < R.right - 4 && r.right > R.left : r.bottom > R.top + 4) return +e.dataset.l; }
   return 0;
 }
 /** 閱讀頁打開後捲到第 n 句並標出來（網址 #t-課文--節--句）。在 mount 裏叫；等路由捲回頁頂之後才捲 */
 export function showLine(n) { setTimeout(() => { const L = [...document.querySelectorAll(`#main [data-l="${+n}"]`)]; L.forEach(e => e.classList.add('on')); L[0]?.scrollIntoView({ block: 'center', inline: 'center' }); }, 60); }
-let lineOf = []; // 朗讀的第幾句 → 課文的第幾句（略過空行）
+// 裝置朗讀。保存句號而非字元位置，暫停後從該句句首再讀。
+let track = null;
+const speechBar = () => $('.listen-controls');
+function controls() {
+  const bar = speechBar(), t = track;
+  if (!t && !cloud.in) {
+    const b = $('#aloud'), play = $('.folio-voice');
+    if (b) b.textContent = '朗讀';
+    if (play) play.textContent = '朗讀';
+  }
+  if (!bar) return;
+  bar.hidden = !t;
+  if (!t) return;
+  const names = voiceInfo().system, running = speaking() === 'txt';
+  put(bar,html`<button data-act="sound-play">${running ? '暫停' : '繼續'}</button>
+    <button data-act="sound-step" data-arg="-1">上句</button>
+    <button data-act="sound-step" data-arg="0">重聽</button>
+    <button data-act="sound-step" data-arg="1">下句</button>
+    <button data-act="sound-echo" aria-pressed="${t.echo}">逐句跟讀</button>
+    <select aria-label="朗讀速度" data-change="soundRate">${[.7,.8,.9,1,1.1,1.2,1.3].map(x => html`<option value="${x}" ${raw(t.rate === x ? 'selected' : '')}>${x} 倍</option>`)}</select>
+    ${names.length > 1 ? html`<select aria-label="日語聲線" data-change="speaker"><option value="">自選日語聲線</option>${names.map(n => html`<option ${raw(t.speaker === n ? 'selected' : '')}>${n}</option>`)}</select>` : ''}
+    <button data-act="sound-close">停止</button>`);
+}
+function closeTrack() {
+  track = null; if (speaking() === 'txt') hush(); controls();
+}
+function readAt(step = 0) {
+  const t = track; if (!t) return;
+  const run = t.run = Symbol();
+  t.at = Math.max(0,Math.min(t.lines.length - 1,t.at + +step));
+  const pending = say(t.lines.map(l => l.say), { id:'txt', from:t.at, rate:t.rate, speaker:t.speaker, echo:() => t.echo });
+  controls();
+  pending.then(() => { if (track === t && t.run === run) closeTrack(); }, e => {
+    if (track !== t || t.run !== run || ['stopped','canceled','interrupted'].includes(e.code)) return;
+    toast('未能朗讀。請在裝置的語音設定下載日文聲音，然後重新打開課文。'); closeTrack();
+  });
+}
 export function aloud() {
-  if (speaking() === 'txt') { hush(); return; } const box = $('#txt') || $('.txt'); if (!box) return;
-  const by = []; for (const e of box.querySelectorAll('[data-l]')) { const n = +e.dataset.l; const c = e.cloneNode(true); c.querySelectorAll('ruby').forEach(r => { const rt = r.querySelector('rt'); r.textContent = rt?.classList.contains('a') ? rt.textContent : (rt?.remove(), r.textContent); }); (by[n] ||= []).push(e.dataset.say || c.textContent); }
-  const all = Array.from(by, x => (x || []).join('').trim()); lineOf = all.map((_, i) => i).filter(i => /[ぁ-ヿ一-龯々]/.test(all[i]));
-  // 由畫面上看得見的第一句開始
+  if (track && track.box.isConnected) {
+    if (speaking() === 'txt') { track.run = null; hush(); controls(); }
+    else readAt();
+    return;
+  }
+  const box = $('.focused .txt') || $('#txt') || $('.txt'); if (!box) return;
+  if (!voices().length) { toast('裝置未提供日語聲音。請先在系統語音設定下載日文語音。'); return; }
+  const lines = box.id === 'txt' && now ? linesOf(now.data,{hint:ownOf([now.data])})
+    : $$('[data-l]',box).map(el => ({ n:+el.dataset.l, say:el.dataset.say || el.textContent })).filter(l => /[ぁ-ヿ一-龯々]/.test(l.say));
+  if (!lines.length) return;
   const from = firstSeen(box);
-  const at = lineOf.findIndex(i => i >= from); say(lineOf.map(i => all[i]), { id: 'txt', from: Math.max(0, at) }).catch(() => {});
+  track = { box, lines, at:Math.max(0,lines.findIndex(l => l.n >= from)), rate:store.prefs.rate, echo:false };
+  readAt();
 }
 onVoice(e => {
-  const b = $('#aloud[data-act=read-aloud]'); if (b) b.textContent = speaking() === 'txt' ? '停止朗讀' : '朗讀';
-  if (e.id === 'txt' || e.id === null) { $$('.on').forEach(x => x.classList.remove('on')); if (e.id === 'txt' && e.line != null) { const l = $$(`[data-l="${lineOf[e.line]}"]`); l.forEach(x => x.classList.add('on')); l[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } }
+  const b = $('#aloud[data-act=read-aloud]'), running = speaking() === 'txt';
+  if (b) b.textContent = running ? '暫停朗讀' : track ? '繼續朗讀' : '朗讀';
+  if (cloud.in || e.id !== 'txt' && e.id !== null) return;
+  const btn = $('.folio-voice');
+  if (btn) btn.textContent = e.echo ? '到你讀' : running ? '暫停' : track ? '繼續' : '朗讀';
+  $$('.txt .on').forEach(x => x.classList.remove('on'));
+  if (!track) return;
+  if (e.id === null) { controls(); return; }
+  track.at = e.line;
+  const parts = $$('[data-l="' + track.lines[e.line].n + '"]',track.box);
+  parts.forEach(x => x.classList.add('on'));
+  parts[0]?.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
 });
-// —— 記住讀到哪裏 ——
-let posT;
-export function mountText(prefix = 't-') {
-  const b = $('#txt'); if (!b || !now) return; const key = prefix + now.id, s = store.prog[key], v = b.classList.contains('v');
-  if (s?.part === now.part && s.x > 0.01) { if (v) b.scrollLeft = -(b.scrollWidth - b.clientWidth) * s.x; }
-  if (v) b.addEventListener('wheel', e => { if (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { const max = b.scrollWidth - b.clientWidth, at = -b.scrollLeft; if (e.deltaY > 0 ? at < max - 2 : at > 2) { b.scrollLeft -= e.deltaY; e.preventDefault(); } } }, { passive: false });
-  const me = now; b.addEventListener('scroll', () => { clearTimeout(posT); posT = setTimeout(() => { const x = v ? -b.scrollLeft / Math.max(1, b.scrollWidth - b.clientWidth) : 0; savePos(prefix, me, x); }, 1500); }, { passive: true });
-  if (!s || s.part !== now.part) savePos(prefix, now, 0);
-}
-function savePos(prefix, n, x) { const key = prefix + n.id, s = store.prog[key] || {}, read = { ...s.read }; if (x > 0.93 || s.part !== n.part && s.part < n.part) read[s.part ?? n.part] = 1; if (x > 0.93) read[n.part] = 1; saveItem('prog', key, { ...s, part: n.part, x: +x.toFixed(3), read }); }
+export function detachTrack() { if (track) closeTrack(); }
 export const readerActs = {
-  vert: () => setPrefs({ vert: !store.prefs.vert }), size: a => setPrefs({ size: Math.min(4, Math.max(0, (store.prefs.size ?? 1) + +a)) }), 'read-aloud': aloud,
+  ...folioActs, vert: () => setPrefs({ vert: !store.prefs.vert }), 'read-aloud': aloud,
+  'sound-play':aloud, 'sound-close':closeTrack, 'sound-step':readAt,
+  'sound-echo':() => { track.echo = !track.echo; controls(); toast(track.echo ? '每句讀完會留時間讓你跟讀' : '連續朗讀'); },
 };
-export const readerChange = { furi: v => setPrefs({ furi: v }) };
-kanjiMap().catch(() => {});
+export const readerChange = {
+  furi:v => setPrefs({ furi:v }), paper:(v,k) => setPrefs({ [k]:v }),
+  soundRate:v => { track.rate = +v; if (speaking() === 'txt') readAt(); },
+  speaker:v => { track.speaker = v; if (speaking() === 'txt') readAt(); },
+};
+yomiReady().catch(() => {});

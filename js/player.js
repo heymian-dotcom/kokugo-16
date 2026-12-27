@@ -41,7 +41,7 @@ function media(o) {
  * 讀完 resolve；stop() 或播放別的內容時以 {code:'stopped'} reject。要在使用者手勢內呼叫。
  */
 const SKIP = ['upstream_error', 'upstream_refused', 'bad_request', 'bad_media', 'not_found']; // 個別一句合成不到就跳過，不為一句停下整課；連續三句才當作壞了
-export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 4, title, artist, onLine, onMiss } = {}) {
+export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 4, echo, onEcho, title, artist, onLine, onMiss } = {}) {
   stop(); unlock(); let halt; const stopped = new Promise((_, no) => { halt = no; }); stopped.catch(() => {});
   const parts = items.flatMap((it, i) => { const line = it.line ?? i; return it.media || it.url || it.wait ? [{ ...it, line }] : cut(it.text).filter(t => /[\p{L}\p{N}]/u.test(t)).map(text => ({ ...it, text, line })); }), src = [];
   const me = run = { id, line: from, rate, halt, on: false, jump: -1, next: null }; media({ title, artist });
@@ -54,16 +54,27 @@ export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 4
     a.play()?.catch(e => { if (me === run && me.on && e?.name === 'NotAllowedError') end(() => no(new CloudError('gesture'))); }); // 換 src 造成的 AbortError 不理
   });
   const loop = async () => {
-    let shown = -1, miss = 0;
+    let shown = -1, miss = 0, duration = 0;
     for (let i = start(from); i < parts.length;) {
       tell('loading', parts[i].line); let url; try { url = await get(i); miss = 0; } catch (e) {
         if (run !== me) return; const alt = onMiss?.(parts[i], e);
-        if (alt?.then) { me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); } tell('playing'); await Promise.race([alt.catch(() => {}), new Promise(ok => { me.next = ok; })]); me.next = null; alt.cancel?.(); if (run !== me) return; miss = 0; if (me.jump >= 0) { i = start(me.jump); me.jump = -1; } else i++; continue; }
+        if (alt?.then) { me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); } tell('playing'); await Promise.race([alt.catch(() => {}), new Promise(ok => { me.next = ok; })]); me.next = null; alt.cancel?.(); if (run !== me) return; miss = 0; if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; } else i++; continue; }
         if (parts.length < 2 || ++miss > 2 || !SKIP.includes(e?.code)) throw e; i++; continue; } for (let k = 1; k <= ahead; k++) get(i + k);
-      if (run !== me) return; if (me.jump >= 0) { i = start(me.jump); me.jump = -1; continue; } me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); }
+      if (run !== me) return; if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; continue; } me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); }
       await one(url, parts[i].rate); if (run !== me) return;
-      if (me.jump >= 0) { i = start(me.jump); me.jump = -1; el.pause(); continue; }
-      const same = parts[i + 1]?.line === parts[i].line; i++; if (gap && !same && i < parts.length && !document.hidden) await new Promise(f => setTimeout(f, gap / me.rate)); // 鎖屏時一停聲就會被系統暫停，所以不留空隙
+      if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; el.pause(); continue; }
+      // 長句或角色對白可由幾個片段組成。整句播完才留跟讀時間，重用靜音，毋須再合成。
+      const same = parts[i + 1]?.line === parts[i].line;
+      duration += Number.isFinite(el.duration) ? el.duration : 0;
+      if (!same && echo?.() && !parts[i].wait) {
+        onEcho?.(true);
+        await one(blank(Math.min(45, Math.ceil(duration + .6)) * 1000));
+        if (run !== me) return;
+        onEcho?.(false);
+        if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; el.pause(); continue; }
+      }
+      if (!same) duration = 0;
+      i++; if (gap && !same && i < parts.length && !document.hidden) await new Promise(f => setTimeout(f, gap / me.rate)); // 鎖屏時一停聲就會被系統暫停，所以不留空隙
     }
   };
   return Promise.race([loop(), stopped]).finally(() => { if (run === me) { run = null; media(null); tell('idle', null); } });

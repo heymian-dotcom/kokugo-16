@@ -11,7 +11,6 @@ import collections, glob, json, os, re
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEG = re.compile(r'\{([^{}:;]+)([:;])([^{}]+)\}')
 SENT = re.compile(r'(?:[^。！？]*[。！？]+[」』）]*)|[^。！？]+$')
-OWN = {'buntai'}  # 本站自己寫的練習文章：可以讀、可以核對，不當作作品用例
 KEEP = 12
 plain = lambda s: SEG.sub(r'\1', s)
 u16 = lambda s: len(s.encode('utf-16-le')) // 2  # 瀏覽器的字數：罕用字（𠮟 等）算兩個
@@ -31,7 +30,7 @@ for t in book['texts']:
         for p in d['p']:
             if not p or p[0] in ('t', 'i'): P.append(''); at += 1; continue
             toks = [(plain(x), None) if isinstance(x, str) else (plain(x[0]), x[1]) for x in p[2]]; s = ''.join(a for a, _ in toks); assert s and '\n' not in s, (t['id'], n)
-            if t['id'] not in OWN and p[0] != 'h':
+            if t.get('base') and p[0] != 'h':  # 本站練習可核對，不當作文學作品用例
                 S = []; q = 0
                 for m in SENT.finditer(s): S.append((m.start(), m.end()))
                 q = 0; k = 0

@@ -12,7 +12,7 @@ import { NAMES as DRILLS } from './drill-make.js';
 // 面談：病歷近況、每週一次的所見和計劃、教室首頁的「今日老師建議」。計劃裏的每件事都連結到真的存在的頁，由程式核對。
 
 let notes = [], stats = [], W = null, old = [], works = [], advice = null, msg = '', show = '';
-const redraw = () => page.draw?.(), work = job(redraw), FROM = { see: '課堂発問', live: '語音課', coach: '朗讀老師', mark: '批改', marking: '批改', essay: '作文批改', photo: '影相', drill: '補習班', seminar: 'ゼミ', seidoku: '精讀', enikki: '繪日記', radio: '電台' };
+const redraw = () => page.draw?.(), work = job(redraw), FROM = { tutor: '雙師練習', see: '課堂発問', live: '語音課', coach: '朗讀老師', mark: '批改', marking: '批改', essay: '作文批改', photo: '影相', drill: '補習班', seminar: 'ゼミ', seidoku: '精讀', enikki: '繪日記', radio: '電台' };
 
 // —— 頁面清單：計劃只可以由這裏選 ——
 const TABS = ['text', 'class', 'words', 'test', 'home'], PLAIN = ['review', 'review-words', 'review-kanji', 'drill', 'photo', 'radio', 'enikki', 'paste', 'sounds', 'seminar', 'live', 'library', 'dict', 'karte', 'ai'], WITH = ['coach', 'live', 'seminar', 'drill', 'narrate', 'enikki', 'seidoku', 'radio'];

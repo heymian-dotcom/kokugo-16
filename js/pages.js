@@ -3,7 +3,7 @@ import { store, setPrefs, dayTotal, active, streak, saveItem, stage } from './st
 import { book, load, unitsOf, yearInfo, go, live } from './live.js';
 import { jaDate, kansuji, hanamaru } from './board.js';
 import { prog, isDone, credit, lineBox, alsoDraw } from './unit.js';
-import { body, toolbar, mountText, showLine, kyo } from './reader.js';
+import { body, toolbar, showLine, kyo } from './reader.js';
 import { due } from './review.js';
 import { table, kid, NAME } from './kanji.js';
 import { openQuiz, paper } from './quiz.js';
@@ -65,6 +65,7 @@ export const year = {
     <div class="band"><div class="in">${steps(Y.id)}
     <h2 style="margin-top:20px">一年的流程</h2><p class="dim">日本的學年由四月開始。左邊是學校行事，下面是那個月上的課。</p>
     <div class="months">${order.map(mo => { const us = L.filter(u => MON(u) === mo), ev = I.events.filter(e => e.m === mo); return us.length || ev.length ? html`<b lang="ja">${kansuji(mo)}月</b><div>${ev.map(e => html`<div class="ev"><span lang="ja">${e.ja}</span><span>${e.zh}</span></div>`)}<div class="stage">${us.map(unitRow)}</div></div>` : ''; })}</div>
+    <h2 style="margin-top:32px">延伸閱讀</h2><div class="stage">${book.texts.filter(t => t.supplement && t.g === Y.g).map(card)}</div>
     <h2 style="margin-top:36px">考試</h2><div class="stage">${X.map(x => { const r = store.exam[x.id]; return html`<a class="unit" href="#exam-${x.id}"><span class="t" lang="ja">${x.title}</span><span class="a"><span lang="ja">${x.kind}</span>　${x.min} 分鐘　滿分 ${x.total}</span><span class="st">${r ? html`<b>${cls(r.best / r.total * 100) || '・'}</b>${r.best}` : ''}</span></a>`; })}${Y.g <= 9 ? html`<a class="unit" href="#fifty-${Math.min(7, Y.g)}"><span class="t">漢字五十問測驗</span><span class="a">20 分鐘　滿分 100　每次題目不同</span><span class="st">${store.exam['fifty-' + Math.min(7, Y.g)]?.best ?? ''}</span></a><a class="unit" href="#kanji-${Math.min(7, Y.g)}"><span class="t">${NAME[Math.min(7, Y.g)]}漢字表</span><span class="a">筆順、音訓、粵普韓讀音</span></a>` : ''}<a class="unit" href="#report-${Y.id}"><span class="t">通知表</span><span class="a">這一年的成績</span></a></div>
     ${I.env.length ? html`<h2 style="margin-top:36px">那一年的學校</h2><div class="cols">${I.env.map(e => html`<section class="fact"><h3>${e.t}</h3><p>${e.b}</p></section>`)}</div>` : ''}
     <div class="cols" style="margin-top:30px">${I.day.length ? html`<section><h2>一天怎樣過</h2><dl class="dl">${I.day.map(([t, j, z]) => html`<dt>${t}</dt><dd><b lang="ja">${j}</b>　<span class="dim">${z}</span></dd>`)}</dl></section>` : ''}
@@ -76,24 +77,37 @@ export const year = {
 };
 // —— 圖書室 ——
 let lf = '';
-const LG = [['小學', t => t.g <= 6], ['中學', t => t.g > 6 && t.g <= 9], ['高校', t => t.g > 9 && t.g <= 12], ['大學：太宰、芥川、谷崎、安吾、賢治', t => t.g === 13 || t.g === 14], ['大學：推理小說與現代短篇', t => t.g >= 15]];
+const LG = [['小學', t => t.g <= 6], ['中學', t => t.g > 6 && t.g <= 9], ['高校', t => t.g > 9 && t.g <= 12], ['大學一、二年次', t => t.g === 13 || t.g === 14], ['大學三、四年次', t => t.g >= 15]];
 export const library = {
-  render: () => html`<div class="band"><div class="in"><div class="row sp"><h1>圖書室</h1>${cloud.in ? html`<div class="row"><a class="btn pri" href="#photo-book">影書頁來讀</a><a class="btn" href="#paste">貼上文字</a></div>` : html`<a class="btn pri" href="#paste">貼文讀解：讀自己的書</a>`}</div><p style="max-width:44em;margin-top:10px">${book.texts.length} 篇著作權已過的作品，全部是全文，一共 ${Math.round(book.texts.reduce((a, t) => a + t.n, 0) / 10000)} 萬字。點字就能查讀音和解釋。</p>
-    <label class="sr" for="lq">搜尋作品</label><input type="search" id="lq" data-input="libq" value="${lf}" placeholder="作品或作者">
+  render: () => html`<div class="band"><div class="in"><div class="row sp"><h1>圖書室</h1>${cloud.in ? html`<div class="row"><a class="btn pri" href="#photo-book">影書頁來讀</a><a class="btn" href="#paste">貼上文字</a></div>` : html`<a class="btn pri" href="#paste">貼文讀解：讀自己的書</a>`}</div><p style="max-width:44em;margin-top:10px">${book.texts.filter(t => t.base).length} 篇文學原作及 ${book.texts.filter(t => !t.base).length} 篇本站練習，共 ${Math.round(book.texts.reduce((a, t) => a + t.n, 0) / 10000)} 萬字。點字就能查讀音和解釋。</p>
+    ${resume()}
+    <label class="sr" for="lq">搜尋作品</label><input type="search" id="lq" data-input="libq" value="${lf}" placeholder="作品、作者或配套課名">
     <div id="lib">${shelf()}</div></div></div>`,
 };
-const shelf = () => LG.map(([n, f]) => { const L = book.texts.filter(t => f(t) && (!lf || (t.title + t.author).includes(lf))); return L.length ? html`<section style="margin-top:28px"><h2>${n}</h2><div class="stage">${L.map(t => { const p = store.prog['t-' + t.id], r = Object.keys(p?.read || {}).length; return html`<a class="unit" href="#t-${t.id}"><span class="t" lang="ja">${t.title}</span><span class="a"><span lang="ja">${t.author}</span>　${t.n.toLocaleString()} 字</span><span class="st">${r >= t.parts.length ? html`<b>読</b>` : p ? `${r}／${t.parts.length}` : ''}</span></a>`; })}</div></section>` : ''; });
+function resume() {
+  const last = book.texts.filter(t => store.prog['t-' + t.id]?.x > 0 && !store.prog['t-' + t.id].read?.[t.parts.length - 1])
+    .sort((a,b) => store.prog['t-' + b.id].u - store.prog['t-' + a.id].u)[0];
+  return last ? html`<aside class="companion"><b>繼續閱讀</b>${card(last)}</aside>` : '';
+}
+const card = t => {
+  const p = store.prog['t-' + t.id], r = Object.keys(p?.read || {}).length;
+  return html`<a class="unit" href="#t-${t.id}"><span class="t" lang="ja">${t.title}</span>
+    <span class="a">${!t.base ? '練習 · ' : ''}<span lang="ja">${t.author}</span>　${t.n.toLocaleString()} 字</span>
+    <span class="st">${r >= t.parts.length ? html`<b>読</b>` : p ? Math.round(100 * (p.part + p.x) / t.parts.length) + '%' : ''}</span></a>`;
+};
+const shelf = () => LG.map(([n, f]) => { const L = book.texts.filter(t => f(t) && (!lf || (t.title + t.author + (book.unit[t.unit]?.title || '')).replace(/\s/g, '').includes(lf.replace(/\s/g, '')))); return L.length ? html`<section style="margin-top:28px"><h2>${n}</h2><div class="stage">${L.map(card)}</div></section>` : ''; });
 export const libInput = { libq: v => { lf = v.trim(); put($('#lib'), html`${shelf()}`); } };
 let T = null, td = null, tp = 0, jump = null;
 export const text = {
   async enter(a) { const [id, n, at] = a.split('--'); jump = at ?? null; T = book.text[id]; if (!T) { go('library'); return; } tp = Math.min(T.parts.length - 1, n != null ? +n : store.prog['t-' + id]?.part || 0); td = await load(`texts/${id}-${tp}.json`); },
   render() {
-    const u = T.unit && book.unit[T.unit]; return html`<div class="band"><div class="in"><p><a href="#library">← 圖書室</a></p><h1 lang="ja">${T.title}</h1><p class="dim" lang="ja" style="margin:4px 0">${T.author}</p>${u ? html`<p class="note">有配套課程：<a href="#u-${u.id}">${book.year[u.y].name}「${u.title}」</a></p>` : ''}
+    const u = T.unit && book.unit[T.unit]; return html`<div class="band"><div class="in"><p><a href="#library">← 圖書室</a></p><h1 lang="ja">${T.title}</h1><p class="dim" lang="ja" style="margin:4px 0">${T.author}</p>${u ? html`<p class="note">${T.supplement ? (T.base ? '延伸閱讀 · 青空文庫原作' : '本站練習') : '配套課程'}　<a href="#u-${u.id}">${book.year[u.y].name}「${u.title}」</a></p>` : ''}
+    ${T.q ? html`<p lang="ja">${T.q}</p>` : ''}
     ${toolbar(T.id, T.parts.length > 1 ? html`<label class="sr" for="tpart">章節</label><select id="tpart" data-change="tpart">${T.parts.map((p, i) => html`<option value="${i}" ${raw(i === tp ? 'selected' : '')}>${i + 1}／${T.parts.length}${p[0] ? `　${p[0]}` : ''}</option>`)}</select>` : '')}
     ${body(td, { id: T.id, part: tp, title: T.title, g: Math.min(12, T.g), y: u?.y || (T.g > 12 ? 'u2' : 'h1') })}
-    <div class="row sp" style="margin-top:12px">${tp ? html`<a class="btn" href="#t-${T.id}--${tp - 1}">上一節</a>` : html`<span></span>`}${tp < T.parts.length - 1 ? html`<a class="btn pri" href="#t-${T.id}--${tp + 1}">下一節</a>` : html`<a class="btn" href="#library">返回圖書室</a>`}</div>${lineBox(T, tp)}${credit(T)}</div></div>`;
+    <div class="row sp" style="margin-top:12px">${tp ? html`<a class="btn" href="#t-${T.id}--${tp - 1}">上一節</a>` : html`<span></span>`}${tp < T.parts.length - 1 ? html`<a class="btn pri" href="#t-${T.id}--${tp + 1}">下一節</a>` : html`<a class="btn" href="#library">返回圖書室</a>`}</div>${T.q ? html`<aside class="companion"><p lang="ja">${T.q}</p><details><summary>讀後提示</summary><p>${T.hint}</p></details><a href="#u-${T.unit}">返回課堂 →</a></aside>` : ''}${lineBox(T, tp)}${credit(T)}</div></div>`;
   },
-  mount: () => { mountText(); if (jump != null) { showLine(jump); jump = null; } },
+  mount: () => { if (jump != null) { showLine(jump); jump = null; } },
 };
 alsoDraw(() => text.draw());
 export const textChange = { tpart: v => go(`t-${T.id}--${v}`) };

@@ -41,7 +41,8 @@ for id in T:
         dump(f'texts/{id}-{n}.json',{'p':x['p'],'v':{i:entry(i) for i in sorted(ids)}}); parts.append([x['t'],chars])
     ti,au=TITLE.get(id,(d['title'],d['author']))
     texts.append(dict(id=id,title=ti,author=au,g=T[id][1],n=d['n'],parts=parts,card=d['card'],base=d['base'],by=d['by'],unit=use.get(id,'')))
-if os.path.exists(R+'/raw/extra_texts.json'): pass
+import subprocess
+subprocess.run(['node', R+'/tools/readings.mjs'], check=True)
 dump('gloss.json',[[i,*entry(i)[:2],*G[i]] for i,_ in used.most_common() if i in G],True)
 r=lessons.run(texts); idx,miss,years,ex=r['idx'],r['miss'],r['years'],r['ex']
 if os.path.exists(SRC+'/web/mitsumura.json'): # 光村の目次。元の資料が無ければ今の data/toc.json を残す

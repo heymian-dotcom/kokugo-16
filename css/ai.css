@@ -101,3 +101,17 @@ body.in-class{padding-bottom:0}body.in-class .toast{bottom:calc(150px + env(safe
 .talk{line-height:1.9}.talk h3{margin:22px 0 6px;font-size:18px}.talk>div{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:start;border-radius:4px;padding:2px 0}.talk>div>button{min-height:44px;padding:0 6px;border:0;background:none;color:var(--green);font-size:14px}.talk>div>p{padding-top:5px}.talk>div>a{grid-column:2}.talk .zh{font-family:var(--zh);font-size:15px;color:var(--dim)}
 .docked .txt.h [data-l],.lines button,.talk>div{scroll-margin:130px 0 210px}@media(max-width:860px){.docked .txt.v{height:min(calc(100vh - 320px),620px)}}
 .tool button,.tool select{min-height:44px}
+
+#tutor{width:min(94vw,640px);max-height:88dvh;padding:18px;border-radius:18px;overflow:auto;overscroll-behavior:contain}
+#tutor::backdrop{background:#141d2080}
+#tutor blockquote{margin:12px 0;padding:10px 16px;border-left:3px solid var(--green);background:var(--soft);font-size:20px;line-height:1.9;white-space:pre-wrap;max-height:28dvh;overflow:auto}
+#tutor label,#tutor section,#tutor .note{display:block;margin:12px 0}
+#tutor h2{margin:0}#tutor h3{line-height:1.7}
+#tutor section{border-top:1px solid var(--line);padding-top:14px}
+#tutor p[lang=ja],#tutor textarea{font-size:19px;line-height:1.8;overflow-wrap:anywhere}
+#tutor .row{margin-block:12px}
+/* 專注閱讀時把播放列留在書頁下方，手指仍可翻頁。 */
+.reading #dock{z-index:39;bottom:0;padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+.reading .docked .folio.focused{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+.reading .docked .type-panel{bottom:calc(162px + env(safe-area-inset-bottom));max-height:calc(100% - 170px - env(safe-area-inset-bottom))}
+@media(max-height:500px){.reading .docked .folio-foot{display:none}}
