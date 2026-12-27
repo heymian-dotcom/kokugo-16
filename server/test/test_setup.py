@@ -34,6 +34,7 @@ PROJECT = "my-study-1"
 GOOD = "sk-proj-" + "Ab3dEf6h" * 8
 NEXT = "sk-proj-" + "Zz9yXx8w" * 8
 ANT = "sk-ant-api03-" + "Qq7wEe5r" * 8
+PERSONAL = "sk-ant-usr-" + "F4_ke-9x" * 8
 ALL = [m for _, group in setup.MODELS for m in group]
 
 
@@ -217,7 +218,7 @@ class SetupTest(unittest.TestCase):
         for path in self.w.home.rglob("*"):
             if path.is_file():
                 text = path.read_bytes()
-                for secret in (GOOD, NEXT, ANT, GOOD[8:20], ANT[13:25], "#setup-"):
+                for secret in (GOOD, NEXT, ANT, PERSONAL, GOOD[8:20], ANT[13:25], PERSONAL[11:23], "#setup-"):
                     self.assertNotIn(secret.encode(), text, path)
         self.w.close()
 
@@ -228,6 +229,7 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn(GOOD[8:20], out)
         self.assertNotIn(NEXT, out)
         self.assertNotIn(ANT[13:25], out)
+        self.assertNotIn(PERSONAL[11:23], out)
         self.assertNotIn("owner@example.com", out)
         if code is not None:
             self.assertEqual(code, 0 if ok else 1, out)
@@ -485,16 +487,22 @@ class SetupTest(unittest.TestCase):
         self.assertIn("Claude：未接上", self.play(["--status"]))
         # 選單第 6 項：貼錯種類會說明；程式有更新的話一次過建置；登入和資料不變
         (self.w.home / "server" / "main.mjs").write_text("2")
-        out = self.play(answers=[("輸入數字", "6"), (at, "sk-ant-oat01-" + "k" * 40), ("訂閱", GOOD), ("sk-ant-api 開頭。", ANT)])
+        out = self.play(answers=[
+            ("輸入數字", "6"), (at, "sk-ant-oat01-" + "k" * 40),
+            ("訂閱", "sk-ant-admin01-" + "a" * 40), ("管理用", GOOD),
+            ("完整的 Claude Console", "sk-ant-usr-example...hidden"), ("清單的縮寫", PERSONAL),
+        ])
+        self.assertEqual(out.count("向 Claude 核對金鑰"), 1)
         self.assertIn("Claude 已經接上", out)
-        self.assertEqual(self.w.xkey, ANT)
+        self.assertEqual(self.w.xkey, PERSONAL)
         s = self.w.state()
         self.assertEqual(s["service"]["pins"], {**before["service"]["pins"], "ANTHROPIC_API_KEY": setup.CLAUDE_KEY + ":1"})
         self.assertEqual(s["service"]["env"], before["service"]["env"])
         self.assertEqual(s["builds"], before["builds"] + 1)
-        self.assertEqual(self.w.calls("secrets versions add")[-1]["data"], hashlib.sha256(ANT.encode()).hexdigest())
+        self.assertEqual(self.w.calls("secrets versions add")[-1]["data"], hashlib.sha256(PERSONAL.encode()).hexdigest())
         # 再換一次：不用重新建置，舊的停用；之後更新仍然保留它
         out = self.play(["--claude"], [(at, ANT)])
+        self.assertEqual(self.w.xkey, ANT)
         s = self.w.state()
         self.assertEqual(s["secrets"][setup.CLAUDE_KEY], ["DISABLED", "ENABLED"])
         self.assertEqual((s["service"]["pins"]["ANTHROPIC_API_KEY"], s["builds"]), (setup.CLAUDE_KEY + ":2", before["builds"] + 1))
@@ -511,7 +519,7 @@ class SetupTest(unittest.TestCase):
         self.install()
         before = self.w.state()
         self.w.claude = [(401, "invalid x-api-key ")] * 5
-        self.play(["--claude"], [("（不會顯示）", ANT)] * 5, ok=False)
+        self.play(["--claude"], [("（不會顯示）", PERSONAL)] * 5, ok=False)
         self.assertEqual(self.w.state(), before)
         self.w.claude = [(403, "Request not allowed ")]
         self.play(["--claude"], [("（不會顯示）", ANT), ("仍然儲存", "y")])
@@ -519,7 +527,7 @@ class SetupTest(unittest.TestCase):
 
     def test_openai_question_refuses_a_claude_key(self):
         self.install()
-        self.assertIn("這是 Claude 的金鑰", self.play(["--key"], [(PASTE, ANT), ("這是 Claude", NEXT)]))
+        self.assertIn("這是 Claude 的金鑰", self.play(["--key"], [(PASTE, ANT), ("這是 Claude", PERSONAL), ("這是 Claude", NEXT)]))
 
     def test_status_is_read_only(self):
         self.install()

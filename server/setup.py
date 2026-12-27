@@ -657,9 +657,14 @@ def new_claude():
             return "這是 Claude 訂閱（Pro 或 Max）的登入憑證，不是 API 金鑰，這裏不能用。請到上面的網址建立 API 金鑰。"
         if key.startswith("sk-ant-admin"):
             return "這是管理用的金鑰，權力太大，而且不能用來對話。請到上面的網址建立普通的 API 金鑰。"
-        return "" if re.fullmatch(r"sk-ant-api[\x21-\x7e]{16,400}", key) else "這不像 Claude 的 API 金鑰，它應該以 sk-ant-api 開頭。請重新複製整條再貼一次。"
+        if "..." in key or "…" in key:
+            return "這是金鑰清單的縮寫。請用建立時保存的完整金鑰，沒有保留的話可在 Claude Console 建立新金鑰。"
+        # 個人金鑰與舊式工作區金鑰都要交給 Anthropic 核對，前綴只用來避免貼錯。
+        if not re.fullmatch(r"sk-ant-(?:usr-|api)[\x21-\x7e]{16,400}", key):
+            return "請確認貼上的是完整的 Claude Console API 金鑰（支援 sk-ant-usr- 或 sk-ant-api 開頭）。"
+        return ""
 
-    say("\n請貼上 Claude 的 API 金鑰（sk-ant-api 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。")
+    say("\n請貼上 Claude Console 的完整 API 金鑰（sk-ant-usr- 或 sk-ant-api 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。")
     say("Claude 的月費訂閱（Pro、Max）和 API 是分開的：這裏要用 API 金鑰，並且在 Claude Console 有餘額。")
     return paste("Claude", CLAUDE_KEYS, wrong, try_claude, lambda _: say("    Claude Opus 5.6：可用"))
 
