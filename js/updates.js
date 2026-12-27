@@ -27,7 +27,12 @@ function compare(a,b) {
   for (let i=0;i<3;i++) if (+A[i] !== +B[i]) return +A[i] - +B[i];
   return 0;
 }
-function order(v) { return compare(v.number, current.number) || v.stamp - current.stamp; }
+// 同一次發佈在不同 GitHub Pages 節點上可有數秒差異，甚至橫跨分鐘。
+// 主版號不同一律按版號比較；同一版號才容許節點時間差。
+function order(a,b=current) {
+  const delta=a.stamp-b.stamp;
+  return compare(a.number,b.number) || (Math.abs(delta)<15000 ? 0 : delta);
+}
 
 let site, backend, checking = false, applying = false, checked = 0, message = '', restored = '';
 const fresh = () => !!site && order(site)>0;
@@ -48,7 +53,8 @@ export function restoreUpdate() {
     sessionStorage.removeItem(key);
     if (!saved || id !== saved.id || saved.who !== store.who || saved.cut !== store.cut || Date.now()-saved.at>600000) return;
     Object.assign(live,saved.live);
-    restored = saved.label === current.label ? '已更新至 ' + current.label : '載入的版本與預期不同，請再檢查更新。';
+    const match = saved.target ? order(saved.target)===0 : saved.label===current.label;
+    restored = match ? '已更新至 ' + current.label : '載入的版本與預期不同，請再檢查更新。';
   } catch { restored = '請重新檢查目前版本。'; }
 }
 
@@ -189,12 +195,12 @@ async function apply() {
   try {
     await refreshFiles();
     const actual=await latest();
-    if (actual.label!==target.label) { site=actual; message='發佈版本剛有變動，請核對後再確認。'; return; }
+    if (order(actual,target)!==0) { site=actual; message='發佈版本剛有變動，請核對後再確認。'; return; }
     if (!$('#release')) return;
     flushNow();
     if (store.lsBad) throw Error('save');
     const id=Date.now().toString(), url=new URL(location.href);
-    try { sessionStorage.setItem(key,JSON.stringify({id,at:Date.now(),who:store.who,cut:store.cut,label:target.label,live})); }
+    try { sessionStorage.setItem(key,JSON.stringify({id,at:Date.now(),who:store.who,cut:store.cut,target,live})); }
     catch { throw Error('save'); }
     url.searchParams.set('k16-update',id);
     location.replace(url);

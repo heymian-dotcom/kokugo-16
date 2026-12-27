@@ -10,7 +10,7 @@ try {
   const origin = 'https://kokugo-test.github.io', root = resolve(L.HERE,'..') + sep;
   const p = await L.b.newPage({ viewport:{ width:390,height:844 }, isMobile:true, hasTouch:true });
   p.setDefaultTimeout(12000);
-  let stamp = Date.UTC(2026,4,3,1,2,3), version='1.2.0', offline=false, broken=false, calls=0, health=0;
+  let stamp = Date.UTC(2026,4,3,1,2,59), version='1.2.1', offline=false, broken=false, calls=0, health=0;
   p.on('pageerror',e=>L.errs.push(e.message));
   await p.route('**/*',async r=>{
     const req=r.request(), u=new URL(req.url());
@@ -25,7 +25,9 @@ try {
     if (offline && u.searchParams.has('k16-check')) return r.abort();
     const file=u.pathname.replace(/^\/kokugo-16\//,'') || 'index.html', path=resolve(root,file);
     if (!path.startsWith(root) || broken && file==='css/app.css') return r.abort();
-    const headers={'Last-Modified':new Date(stamp).toUTCString()};
+    // 重新載入與檢查版本分別由不同節點回應。
+    const skew=u.searchParams.has('k16-update') ? 3000 : 0;
+    const headers={'Last-Modified':new Date(stamp + skew).toUTCString()};
     if (file==='index.html') {
       const source=(await readFile(path,'utf8')).replace(/kokugo-release" content="[0-9.]+"/,'kokugo-release" content="'+version+'"');
       return r.fulfill({body:source,contentType:'text/html; charset=utf-8',headers});
@@ -38,16 +40,21 @@ try {
   await p.goto(origin+'/kokugo-16/#room');
   await p.locator('#room-version a').click();
   await wait('已是最新版本');
-  ok('教室和設定顯示這次發佈的版本', (await release.innerText()).includes('v1.2.0 · 20260503.090203'));
+  ok('教室和設定顯示這次發佈的版本', (await release.innerText()).includes('v1.2.1 · 20260503.090259'));
   ok('訪客不會自動連後端',!calls);
   await p.fill('#name','青空'); await p.locator('#name').blur();
   await L.store(p,"s=>s.saveItem('prog','t-ao211',{part:0,x:0.31,bookmarks:{0:{token:75}}})");
   await p.evaluate(async()=>{const {live}=await import('./js/live.js'); live.drafts.haiku='夏の雲'; live.quiz.demo={a:{0:'の'}};});
   const old=stamp;
-  stamp+=86400000;
+  for (const skew of [-3000,3000]) {
+    stamp=old+skew;
+    await check(); await p.waitForSelector('[data-act=check-update]:enabled');
+    ok('容許發佈節點偏差 '+skew, (await release.innerText()).includes('已是最新版本') && !await p.locator('[data-act=apply-update]').count());
+  }
+  stamp=old+86400000;
   await check(); await wait('有新版本'); await wait('可更新至');
-  ok('同一版號重新發佈，確認前仍然是舊版', (await release.innerText()).includes('20260503.090203') && (await release.innerText()).includes('20260504.090203'));
-  ok('正確標示後端落後，沒有調用付費服務',health===1 && calls===1 && (await release.innerText()).includes('未支援 Claude'));
+  ok('同一版號重新發佈，確認前仍然是舊版', (await release.innerText()).includes('20260503.090259') && (await release.innerText()).includes('20260504.090259'));
+  ok('正確標示後端落後，沒有調用付費服務',health===3 && calls===3 && (await release.innerText()).includes('未支援 Claude'));
   await release.locator('summary').click();
   ok('後端更新指令只指定更新', (await p.inputValue('#upgrade-cmd')).endsWith(' --update'));
   for (const width of [320,390,810]) {
