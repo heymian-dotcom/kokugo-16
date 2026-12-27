@@ -11,6 +11,7 @@ import { find, kanjiMap } from './dict.js';
 import { kanjiRow, openWord } from './sheet.js';
 import { ruby, pitch } from './jp.js';
 import { cloud } from './cloud.js';
+import { roomVersion } from './updates.js';
 // 教室（首頁）、課程、學年、圖書室、字典、生詞簿、考試、成績、字音對照
 export const doneOf = y => unitsOf(y).filter(u => isDone(u.id)).length;
 const nextUnit = y => unitsOf(y).find(u => !isDone(u.id)) || unitsOf(y)[0];
@@ -39,7 +40,7 @@ export const room = {
       <a class="tate ttl" lang="ja" href="#u-${u.id}">${u.title.split(/\s+/).map((x, i) => html`${i ? '　' : ''}<span>${x}</span>`)}<small>${u.author ? u.author.split(/[・、（]/)[0].trim() : ''}</small></a>
       <div class="tate meate" lang="ja"><b>めあて</b><br>${u.meate}</div>
       <div class="cta">${all && ny ? html`<button data-act="up" data-arg="${ny.id}">升上${ny.name}</button>` : ''}<a class="btn" href="#u-${u.id}">${p.on ? '繼續上課' : '開始上課'}</a><a class="btn q" href="#year-${y.id}">${y.name}的一年</a></div></div></section>
-    <div class="band"><div class="in">${cloud.in ? adv : ''}<div class="cols"><section><h2>今天的時間割</h2><ol class="jikan">${rows.map(([s, a, d, h, ok], i) => html`<li><span class="k"><b lang="ja">${T[i]}</b>${H[i]}</span><a href="#${h}" style="text-decoration:none;color:inherit"><span class="tag" lang="ja">${s}</span> <span class="s">${a}</span><p class="d">${d}</p></a><span class="ok">${ok ? '済' : ''}</span></li>`)}</ol></section>
+    <div class="band"><div class="in">${roomVersion()}${cloud.in ? adv : ''}<div class="cols"><section><h2>今天的時間割</h2><ol class="jikan">${rows.map(([s, a, d, h, ok], i) => html`<li><span class="k"><b lang="ja">${T[i]}</b>${H[i]}</span><a href="#${h}" style="text-decoration:none;color:inherit"><span class="tag" lang="ja">${s}</span> <span class="s">${a}</span><p class="d">${d}</p></a><span class="ok">${ok ? '済' : ''}</span></li>`)}</ol></section>
     <section><h2>十六年走到哪裏</h2>${steps(y.id)}<p class="dim">${streak() ? `連續上課 ${streak()} 天。` : ''}已完成 ${book.years.reduce((a, x) => a + doneOf(x.id), 0)}／${book.units.length} 課。</p>
       <h2 style="margin-top:26px">隨時用得着</h2><div class="stage" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))">${[['paste', '貼文讀解', '貼上自己電子書的段落，即時注音、點字查解釋'], ['sounds', '用廣東話推日文讀音', '粵語和韓文韻尾對應音讀的規律'], ['words', '生詞簿', `${Object.keys(store.own).length} 個詞`], ['project', '十六年課程計劃', '課程怎樣設計、要花多少時間']].map(([h, t, d]) => html`<a class="unit" href="#${h}"><span class="t">${t}</span><span class="a">${d}</span></a>`)}</div></section></div></div></div>`;
   },

@@ -1,4 +1,5 @@
 import './old.js';
+import { updateActs, startUpdates, restoreUpdate } from './updates.js';
 import { $, $$, html, put, toast, hideToast } from './dom.js';
 import { loadLocal, connect, onChange, store, flushNow } from './store.js';
 import { openBook, load, live, go, book } from './live.js';
@@ -53,7 +54,7 @@ async function route() {
   $$('[data-nav]').forEach(e => e.dataset.nav === nav ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'));
   if (!same) { scrollTo(0, 0); main.focus({ preventScroll: true }); } last = parse()[3]; // 設定碼讀到之後會由網址拿走，所以重新讀一次
 }
-const ACTS = { ...dictActs, ...unitActs, ...kanjiActs, ...reviewActs, ...toolActs, ...quizActs, ...readerActs, ...sheetActs, ...reciteActs, ...askActs, go, retry: route, 'del-word': a => { dropItem('own', a); words.draw(); } };
+const ACTS = { ...updateActs, ...dictActs, ...unitActs, ...kanjiActs, ...reviewActs, ...toolActs, ...quizActs, ...readerActs, ...sheetActs, ...reciteActs, ...askActs, go, retry: route, 'del-word': a => { dropItem('own', a); words.draw(); } };
 const INPUT = { ...libInput, ...dictInput, ...unitInput, ...quizInput, ...toolInput, ...askInput }, SUBMIT = { ...dictSubmit };
 const CHANGE = { ...textChange, ...unitChange, ...readerChange, ...quizChange, ...toolChange };
 /** 已載入的模組要同步呼叫：開咪、播聲、passkey 都要在使用者手勢內觸發 */
@@ -83,9 +84,9 @@ async function zhMode() { const want = store.prefs.zh; if (want === mode) return
 const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : cloudUse(n).catch(() => null);
 const plug = () => { connect(use); initVoice(use).catch(() => {}); initAI(use).catch(() => {}); initMic(use).catch(() => {}); };
 const start = async d => {
-  if (d?.live) Object.assign(live, d.live); loadLocal(); zhMode();
+  if (d?.live) Object.assign(live, d.live); loadLocal(); restoreUpdate(); zhMode();
   try { await openBook(); } catch { $('#boot').textContent = '教科書載入不到，檢查網絡後重新整理。'; return; }
-  if (cloud.in) dress(); await route();
+  if (cloud.in) dress(); await route(); startUpdates();
   plug(); onCloud(() => { // 登入或登出：不用重新整理，換一批能力，本機記錄照留
     plug(); if (cloud.expired) toast('登入已過期，要用 AI 老師請重新登入');
     if (!cloud.in && Object.values(aiViews).includes(view)) view.leave(); // 登出時一定要關掉咪和鏡頭

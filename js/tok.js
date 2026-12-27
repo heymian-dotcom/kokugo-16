@@ -8,7 +8,7 @@ async function gunzip(b64) {
 }
 let ready = null;
 export const loadTok = (onStep = () => {}) => ready ||= (async () => {
-  const get = async f => { const r = await fetch('dict/' + f); if (!r.ok) throw new Error(f); return r.json(); };
+  const get = async f => { const r = await fetch('dict/' + f, { cache: globalThis.navigator?.onLine === false ? 'force-cache' : 'no-cache' }); if (!r.ok) throw new Error(f); return r.json(); };
   onStep('下載分詞詞典'); const [a, b] = await Promise.all([get('tok-lex.json'), get('tok-mat.json')]);
   onStep('整理詞典'); const text = new TextDecoder().decode(await gunzip(a.lex)), mat = new Int16Array(await gunzip(b.m)), N = b.n;
   const lex = new Map(); let L = 0, R = 0, P = '', max = 1;
