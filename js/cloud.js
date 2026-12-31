@@ -20,7 +20,9 @@ export const cloud = {
   /** 上一次是被動登出（過期、被其他裝置登出） */
   expired: false,
   /** 後端有沒有開通（已有擁有者）。問不到就丟出錯誤，不當作「未開通」 */
-  ready: () => known ||= api('/v1/status', { wait: 20000 }).then(v => !!v.ready).then(v => { if (!v) known = null; return v; }, e => { known = null; throw e; }),
+  ready: () => cloud.status().then(v => !!v.ready),
+  /** 公開狀態：{ready, passkey, google?: Firebase 的網頁設定}。未更新的後端只有 ready */
+  status: () => known ||= api('/v1/status', { wait: 20000 }).then(v => { if (!v.ready) known = null; return v; }, e => { known = null; throw e; }),
 };
 const paint = () => document.body?.classList.toggle('has-cloud', !!token);
 function turn(t, save = true) {
@@ -85,6 +87,9 @@ export function deviceName() {
 }
 /** before：登入成功、但未開始同步之前做的事 */
 export async function login(password, before) { const credential = await passkey('login'), { token: t } = await api('/v1/login/finish', { body: { credential, password, device: deviceName() } }); before?.(); turn(t); }
+/** token：Google 登入之後 Firebase 發的 ID token，只可以用一次 */
+export async function googleLogin(token, before) { const { token: t } = await api('/v1/google/login', { body: { token, device: deviceName() }, wait: 40000 }); before?.(); turn(t); }
+export const googleReauth = token => api('/v1/google/reauth', { body: { token }, wait: 40000 });
 export async function reauth(password) { const credential = await passkey('reauth'); await api('/v1/reauth/finish', { body: { credential, password } }); }
 export async function addPasskey(name) { const credential = await passkey('passkeys'); return api('/v1/passkeys/finish', { body: { credential, name } }); }
 let made = null; // passkey 已建立但後端未收下（例如密碼被拒）時留着，改好密碼再交，不用重做一個（challenge 仍在五分鐘內有效）

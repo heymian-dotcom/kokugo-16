@@ -12,7 +12,22 @@
 
 ## 1　登入
 
-單一擁有者。**先 passkey，後密碼，兩樣都要**。密碼只有在 passkey 簽名有效時才會核對，所以陌生人連試密碼的機會都沒有。
+單一擁有者。設定了 Google 登入（部署程式的預設）就用 Google 帳戶；沒有設定才用 passkey 加密碼。兩者最後都換成同一種 session token，其餘接口不用知道是哪一種。
+
+### Google 登入（`lib/google.mjs`、`signin.html`、`js/signin.js`）
+
+- 環境變數 `OWNER_EMAIL`、`FIREBASE_PROJECT`、`FIREBASE_KEY`、`FIREBASE_DOMAIN`，四個都有才開；只有一部分就拒絕啟動。都不是秘密，但電郵不會在公開接口出現。
+- 流程：`signin.html` 用 Firebase Auth 的彈出視窗取得 ID token → `POST /v1/google/login` → 後端核對 RS256 簽名（Google 的 JWK，按 `max-age` 快取）、`aud`、`iss`、`exp`、`iat`、`auth_time`（4 分鐘內）、`sign_in_provider` 是 `google.com`、`email_verified`、電郵等於擁有者 → 發 session token。每個 ID token 只可用一次。
+- 任何 Google 帳戶都可以在 Firebase 那邊「登入」，這沒有給他任何權限：資料庫、金鑰和 AI 全部在後端後面，後端只認一個電郵。
+- Firebase 的登入狀態只留在記憶體，不寫入瀏覽器。SDK 打包成 `js/firebase-auth.js`，由 `tools/firebase-auth.js` 產生，做法寫在檔案開頭。
+- 登入頁獨立一頁，因為 Google 的元件要放寬 CSP；`index.html` 的 CSP 不變。
+- 換擁有者電郵，用舊電郵登入的 session 即時失效。
+- 開了 Google 登入：設定碼失效；已有的 passkey 和密碼留作後備（`#login-passkey`），可以刪到一個不剩，密碼會一併清走；沒有密碼時不能再加 passkey。
+- 網頁和後端分開更新：`/v1/status` 沒有 `google` 就顯示舊的登入頁。
+
+### passkey 加密碼（未設定 Google 登入時，或者作後備）
+
+**先 passkey，後密碼，兩樣都要**。密碼只有在 passkey 簽名有效時才會核對，所以陌生人連試密碼的機會都沒有。
 
 - RP ID：`heymian-dotcom.github.io`；允許的 origin：`https://heymian-dotcom.github.io`。由環境變數 `RP_ID`、`ORIGIN` 設定，本地測試是 `localhost`、`http://localhost:8124`。
 - WebAuthn 用 `@simplewebauthn/server`：`residentKey: required`、`userVerification: required`（伺服器端 `requireUserVerification: true`）、attestation `none`。登入 options 不列出憑證。
@@ -22,8 +37,8 @@
 - 首次設定：部署程式產生一次性設定碼（32 位元組），後端只有它的 SHA-256 和到期時間（環境變數 `SETUP_HASH`、`SETUP_UNTIL`，預設 1 小時）。用過即作廢（資料庫記下雜湊）。已有擁有者時，只有部署程式以 `--reset` 重新發碼才能再設定；重新設定會移除舊 passkey、舊密碼、所有登入，保留學習記錄。
 - session：token 是 16 位元組隨機值加 16 位元組伺服器 HMAC（43 個字元），先驗 HMAC 才讀資料庫，亂造的即時拒絕；資料庫只存 SHA-256。閒置 14 日或滿 60 日失效。前端放在 `localStorage['kokugo16.cloud']`，用 `Authorization: Bearer` 送出，不用 cookie。
 - 重要操作（加／刪 passkey、改密碼、調高每月上限、登出所有裝置）要在 5 分鐘內 reauth。剛登入、剛設定也不算，所以單憑偷來的 token 不能接管帳戶。
-- 不可刪除最後一個 passkey。刪除 passkey 時，用它登入的其他裝置一併登出。
-- 登入事件的 `kind`：`setup`、`reset`、`login`、`reauth`、`bad_password`、`locked`、`logout`、`logout_all`、`session_removed`、`passkey_added`、`passkey_removed`、`password_changed`、`limit_raised`。
+- 不可刪除最後一個 passkey（開了 Google 登入除外）。刪除 passkey 時，用它登入的其他裝置一併登出。
+- 登入事件的 `kind`：`setup`、`reset`、`login`、`reauth`、`bad_password`、`locked`、`logout`、`logout_all`、`session_removed`、`passkey_added`、`passkey_removed`、`password_changed`、`limit_raised`、`google_login`。
 - 登入錯誤一律同一句「登入不成功」，不說明是 passkey 還是密碼錯；鎖定時可說明要等多久（此時已過 passkey）。
 - 所有請求核對 `Origin`；CORS 只回允許的 origin，`Vary: Origin`。未登入的端點按 IP 限流（記憶體內即可）。**不設全局上限**：全局的名額會被大量來源（一段 IPv6 就夠）佔滿，擁有者反而登入不到。所以陌生人的請求要在碰資料庫之前就拒絕：先核對設定碼本身；passkey id 先對照三秒內的名單（`/v1/status` 的 `ready` 也用這份）；未收齊的 body 每個實例最多留 20 個，滿了請等得最久的先走。
 - 後端網址寫死在 `js/cloud-config.js`，**絕不可由連結、查詢參數或 fragment 指定**（否則假後端可以騙取密碼並轉發 passkey 簽名）。只有網頁在 `localhost`／`127.0.0.1` 時才用本地後端。
@@ -40,11 +55,13 @@
 ## 2　後端 HTTP 接口
 
 全部 JSON，除非註明。錯誤：`{"error":{"code":"…","message":"…"}}`。code 只用以下幾種：
-`bad_request` 400、`login_required` 401、`bad_login` 401、`reauth_required` 403、`setup_closed` 403、`forbidden` 403、`not_found` 404、`conflict` 409、`too_large` 413、`locked` 429（附 `retry` 秒）、`rate_limited` 429（附 `retry`）、`budget` 402、以及上游問題：`upstream_key`（金鑰無效）、`upstream_quota`（額度或上限用完）、`upstream_region`（地區不受支援）、`upstream_model`（沒有這個模型的權限，附 `model`）、`upstream_verify`（要先核實機構）、`upstream_refused`、`upstream_busy`、`upstream_error`，HTTP 502（`upstream_busy` 503，附 `retry`）；後端自己出錯是 `internal` 500。`bad_request` 和上游問題可以另附 `param`（哪個欄位）和 `upstream`（上游的錯誤代號）；上游說參數不對時回 `bad_request`。`message` 是英文短句，不含金鑰、不含使用者內容；前端自己有中文說明。
+`bad_request` 400、`login_required` 401、`bad_login` 401、`reauth_required` 403、`setup_closed` 403、`not_owner` 403（Google 帳戶不是擁有者）、`google_down` 503（取不到 Google 的公開金鑰）、`forbidden` 403、`not_found` 404、`conflict` 409、`too_large` 413、`locked` 429（附 `retry` 秒）、`rate_limited` 429（附 `retry`）、`budget` 402、以及上游問題：`upstream_key`（金鑰無效）、`upstream_quota`（額度或上限用完）、`upstream_region`（地區不受支援）、`upstream_model`（沒有這個模型的權限，附 `model`）、`upstream_verify`（要先核實機構）、`upstream_refused`、`upstream_busy`、`upstream_error`，HTTP 502（`upstream_busy` 503，附 `retry`）；後端自己出錯是 `internal` 500。`bad_request` 和上游問題可以另附 `param`（哪個欄位）和 `upstream`（上游的錯誤代號）；上游說參數不對時回 `bad_request`。`message` 是英文短句，不含金鑰、不含使用者內容；前端自己有中文說明。
 
 | 方法與路徑 | 說明 |
 |---|---|
-| `GET /v1/status` | 公開。`{"ok":true,"ready":有沒有擁有者,"version":"…"}` |
+| `GET /v1/status` | 公開。`{"ok":true,"ready":有沒有擁有者,"passkey":有沒有 passkey,"version":"…","google"?:{apiKey,authDomain,projectId}}` |
+| `POST /v1/google/login` | `{token,device}`，Firebase 的 ID token → `{token}` |
+| `POST /v1/google/reauth` | `{token}`，需登入；作用同 `/v1/reauth/finish` |
 | `POST /v1/setup/options` | `{code}` → WebAuthn creation options |
 | `POST /v1/setup/finish` | `{code,password,credential,device}` → `{token}` |
 | `POST /v1/login/options` | → WebAuthn request options |
@@ -129,6 +146,7 @@
 - `server/test/mock-openai.mjs`：假的 OpenAI（responses 串流並按 schema 產生合理假資料、transcriptions、realtime WebSocket 音訊、chat completions 音訊、images、live sessions、models；可用特定字串或控制端點觸發各種錯誤，用法寫在檔案開頭）。
 - `server/dev.mjs`：以 `STORE=file:` 和假 OpenAI 在 8787 啟動後端，印出設定連結；同時在 `http://localhost:8124/kokugo-16/` 提供網頁（在 CSP 的 connect-src 加上本地後端）。`--fresh` 清空、`--reset` 重新發碼；`PORT`、`WEB_PORT`、`MOCK_PORT`、`DEV_DIR`、`SETUP_CODE` 可用環境變數改。
 - 後端測試：在 `server/` 執行 `npm ci`、`npm test`；`npm run test:firestore` 用真的 Firestore SDK 加假伺服器再跑一次。
+- `test/signin.mjs`：Google 登入全程，真的 Firebase SDK，假的 Google（`mock-google.mjs`）。`GOOGLE=1 npm run dev` 可以自己開來看，但假的 Google 沒有選帳戶的視窗。
 - `test/claude-web.mjs`：Claude 在網頁上的行為（`CLAUDE=1` 的假 Anthropic）。其他瀏覽器測試不開 Claude，確保沒有它也照常。
 - 瀏覽器測試要先裝好 Playwright，共用工具在 `test/lab.mjs`（起後端、虛擬 passkey、`brain()` 攔截 `/v1/respond` 自己寫老師的回應）。`SHOTS=<目錄>` 存截圖。
   - `npm run e2e`（`test/e2e.mjs`）：五組同時跑，約一分鐘。`owner` 登入、同步、安全；`teach` 問老師、批改、其餘接口；`read` 課文頁、詞語卡、自己的書；`write` 測驗、考卷、作文；`talk` 上課、補習、ゼミ、面談、電台。後三組由使用者會按的入口一直走到存檔和刪除。`node test/e2e.mjs read` 只跑一組。改動登入、同步或任何 AI 功能後都要跑一次。

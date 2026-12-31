@@ -3,7 +3,7 @@ import { cloud, api, prepare, login, setup, reauth, logout, addPasskey, deviceNa
 import { aiMessage } from './oai.js';
 import { flushNow, forget, strays, unsent } from './store.js';
 import { go } from './live.js';
-// 擁有者登入、首次設定、登入與安全。先 passkey 後密碼，兩樣都要。
+// 擁有者登入、首次設定、登入與安全。後端設定了 Google 登入，就交給 signin.html；passkey 加密碼是舊方法，留作後備（#login-passkey）。
 const HOME = 'heymian-dotcom.github.io/kokugo-16';
 
 // 設定碼在網址的 # 後面，不會送到任何伺服器；一讀到就從網址列和瀏覽記錄拿走
@@ -33,21 +33,23 @@ function keep(kind, body, id) {
 }
 
 // —— 登入 ——
-let state = '';
+let state = '', old = false; // state：'' 未知、passkey、closed、down
 const loginView = {
-  async enter() { state = ''; },
+  async enter(arg) { state = ''; old = arg === 'passkey'; },
   render() {
     if (!cloud.allowed) return page('擁有者登入', elsewhere);
     if (cloud.in) return page('已經登入', html`<div class="row" style="margin-top:14px"><a class="btn pri" href="#room">回到教室</a><a class="btn" href="#security">登入與安全</a></div>`);
-    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請用部署程式最後印出的設定連結打開這個網站，建立 passkey 和密碼。</p><p><a href="guide.html#s3">看教程這一步</a></p>`);
+    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請重新執行部署程式，它會設定好 Google 登入。</p><p><a href="guide.html#s3">看教程這一步</a></p>`);
+    if (state === 'down') return page('擁有者登入', html`<p class="red" role="status" style="margin-top:12px">${err}</p><button class="pri" data-act="retry">再試一次</button>`);
+    if (!state) return page('擁有者登入', html`<p class="think" style="margin-top:14px">正在連接後端</p>`);
     return page('擁有者登入', html`<p class="dim" style="margin-top:10px">AI 老師和跨裝置同步只給這個網站的擁有者使用。訪客不用登入，課文、字典、測驗全部照常。</p>
       <form data-submit="login">${who}${field('password', '密碼', 'current-password')}${yours()}<button class="pri wide" id="login-go">登入</button><p id="login-msg" class="note" role="status" data-wait="1">正在連接後端</p></form>
       <p class="note">按下後會先用 Face ID、指紋或裝置密碼確認 passkey，再核對密碼。</p>
-      <details><summary>這部裝置沒有 passkey？</summary>${other}</details><p class="note" style="margin-top:14px">還未安裝 AI 老師？看<a href="guide.html">安裝教程</a>。</p>`);
+      <details><summary>這部裝置沒有 passkey？</summary>${other}</details><p class="note" style="margin-top:14px">還未安裝 AI 老師？看<a href="guide.html">安裝教程</a>。${old ? html`<br><a href="signin.html">改用 Google 帳戶登入</a>` : ''}</p>`);
   },
   mount() {
-    if (!cloud.allowed || cloud.in || state) return;
-    cloud.ready().then(ok => { if (!ok) { state = 'closed'; loginView.draw(); } else return keep('login', null, 'login-msg'); }).catch(e => note('login-msg', say(e), true));
+    if (!cloud.allowed || cloud.in) return; if (state) return state === 'passkey' ? keep('login', null, 'login-msg') : null; const go = s => { state = s; loginView.draw(); };
+    cloud.status().then(s => s.google && !(old && s.passkey) ? location.hash.startsWith('#login') && location.replace('signin.html') : go(s.passkey ?? s.ready ? 'passkey' : 'closed'), e => { err = say(e); go('down'); });
   },
   leave() { clearInterval(warm); },
 };
@@ -82,11 +84,18 @@ const when = d => `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()
 const at = t => { const n = typeof t === 'number' ? t : Date.parse(t); return n ? when(new Date(n)) : '—'; }, since = t => { const n = typeof t === 'number' ? t : Date.parse(t); return n ? ago(n) : '未用過'; };
 /** 記帳的標籤 → 名稱；「photo-read」這類分步的，按前半歸類 */
 const TASK = { mark: '批改記述題', redpen: '批改作文', review: '考卷講評', explain: '解釋課文', talk: '問老師', seidoku: '精讀', usage: '詞語用例', define: '生詞釋義', coach: '朗讀老師', cast: '分角色朗讀', speak: '朗讀聲音', transcribe: '聽寫', radio: '通勤電台', photo: '影相', enikki: '繪日記的批改', image: '繪日記和場景圖', drill: '補習班', seminar: 'ゼミ', taidan: '対談', karte: '面談', live: '即時語音課', selftest: '自我測試', other: '其他' }, taskName = k => TASK[k] || TASK[k.split('-')[0]] || '其他';
-const EVENT = { setup: '首次設定', reset: '重新設定擁有者', login: '登入', reauth: '再次確認身分', logout: '登出', logout_all: '登出所有裝置', passkey_added: '新增 passkey', passkey_removed: '刪除 passkey', session_removed: '登出一部裝置', password_changed: '更改密碼', limit_raised: '調高用量上限', bad_password: '密碼錯誤', locked: '密碼錯得太多次，暫時鎖定' };
+const EVENT = { setup: '首次設定', google_login: '用 Google 登入', reset: '重新設定擁有者', login: '登入', reauth: '再次確認身分', logout: '登出', logout_all: '登出所有裝置', passkey_added: '新增 passkey', passkey_removed: '刪除 passkey', session_removed: '登出一部裝置', password_changed: '更改密碼', limit_raised: '調高用量上限', bad_password: '密碼錯誤', locked: '密碼錯得太多次，暫時鎖定' };
 /** 先試；後端說要再確認身分，就叫出確認表格，確認後接着做 */
-async function guard(label, act, tap) { try { await act(); } catch (e) { if (e.code !== 'reauth_required') { toast(say(e)); return; } ask = { label, act, tap }; securityView.draw(); $('#again')?.scrollIntoView({ block: 'center' }); $('#reauth-pw')?.focus({ preventScroll: true }); } }
+async function guard(label, act, tap) { try { await act(); } catch (e) { if (e.code !== 'reauth_required') { toast(say(e)); return; } ask = { label, act, tap, google: !!me?.google }; securityView.draw(); $('#again')?.scrollIntoView({ block: 'center' }); $('#reauth-pw')?.focus({ preventScroll: true }); } }
 const again = () => ask?.done ? html`<section class="ans" id="again"><p><b>${ask.label}</b></p>${ask.form || ''}<div class="row"><button class="pri" data-act="sec-go">${ask.tap}</button><button data-act="sec-cancel">取消</button></div><p id="again-msg" class="note" role="status"></p></section>`
+  : ask.google ? html`<section class="ans" id="again"><p><b>${ask.label}</b>：請先用 Google 帳戶確認是你本人。確認後會回到這一頁，再按一次剛才的按鈕就可以。</p><div class="row"><a class="btn pri" href="signin.html#confirm">用 Google 確認</a><button data-act="sec-cancel">取消</button></div></section>`
   : html`<section class="ans" id="again"><p><b>${ask.label}</b>：請再確認一次是你本人。</p><form data-submit="reauth">${who}${field('reauth-pw', '密碼', 'current-password')}<div class="row"><button class="pri" id="reauth-go">確認</button><button type="button" data-act="sec-cancel">取消</button></div><p id="again-msg" class="note" role="status"></p></form></section>`;
+/** passkey 和密碼兩節 */
+const backup = keys => html`
+      <h2>Passkey</h2><ul class="rows">${keys.map(k => html`<li><div><b>${k.name || '未命名'}</b><span class="note">${at(k.created)} 建立・${since(k.used)}${k.used ? '用過' : ''}</span></div>${keys.length > 1 || me.google ? html`<button class="quiet" data-act="sec-key-del" data-arg="${k.id}">刪除</button>` : ''}</li>`)}</ul>
+      <button data-act="sec-key-add">為這部裝置新增 passkey</button>${keys.length < 2 && !me.google ? html`<p class="note" style="margin-top:8px">現在只有一個。最好在另一部裝置多加一個，遺失手機時仍可以登入。</p>` : ''}
+      <details><summary>換另一部裝置時怎樣登入</summary>${other}</details>
+      <h2>密碼</h2>${making ? html`<form data-submit="password" novalidate>${who}${field('new-password', '新密碼', 'new-password', 'data-input="pw" minlength="12" passwordrules="minlength: 12;"')}${field('new-password2', '再輸入一次', 'new-password', 'data-input="pw" minlength="12"')}<ul class="need" id="need">${list('', '')}</ul><div class="row"><button class="pri" id="pw-go">更改密碼</button><button type="button" data-act="sec-pw">取消</button></div><p id="pw-msg" class="note" role="status"></p></form>` : html`<button data-act="sec-pw">更改密碼</button>`}`;
 const securityView = {
   async enter() { if (!cloud.in) { me = null; return; } await load(); },
   render() {
@@ -98,18 +107,16 @@ const securityView = {
       ${tasks.length ? html`<details><summary>用在哪裏</summary><table><tbody>${tasks.map(([k, v]) => html`<tr><td>${k}</td><td class="num">${usd(v)}</td></tr>`)}</tbody></table>${models.length ? html`<p class="note" style="margin-top:8px">按模型：${models.map(([k, v]) => `${k} ${usd(v)}`).join('、')}</p>` : ''}</details>` : ''}
       ${limit ? html`<form data-submit="limit" class="row" style="margin-top:8px"><label for="cap">每月上限（美元）</label><input type="number" id="cap" inputmode="decimal" min="1" max="10000" step="1" value="${cap}" style="width:120px"><button class="pri">更新</button><button type="button" data-act="sec-limit">取消</button></form>` : html`<button data-act="sec-limit" style="margin-top:6px">更改上限</button>`}
       <p class="note" style="margin-top:8px">到了上限，AI 功能會停到下個月，其他功能照常。金額是按價目表估算，OpenAI 和 Claude 合計；實際以兩邊的帳單為準。</p>
-      <h2>Passkey</h2><ul class="rows">${keys.map(k => html`<li><div><b>${k.name || '未命名'}</b><span class="note">${at(k.created)} 建立・${since(k.used)}${k.used ? '用過' : ''}</span></div>${keys.length > 1 ? html`<button class="quiet" data-act="sec-key-del" data-arg="${k.id}">刪除</button>` : ''}</li>`)}</ul>
-      <button data-act="sec-key-add">為這部裝置新增 passkey</button>${keys.length < 2 ? html`<p class="note" style="margin-top:8px">現在只有一個。最好在另一部裝置多加一個，遺失手機時仍可以登入。</p>` : ''}
-      <details><summary>換另一部裝置時怎樣登入</summary>${other}</details>
+      ${me.google ? html`<h2>Google 帳戶</h2><p>只有 <b>${me.google}</b> 可以登入。要換帳戶，重新執行部署程式，選「設定 Google 登入」。</p>` : raw('')}
       <h2>登入中的裝置</h2><ul class="rows">${(me.sessions || []).map(s => html`<li><div><b>${s.device || '裝置'}${s.current ? '（這一部）' : ''}</b><span class="note">${at(s.created)} 登入・${since(s.seen)}用過</span></div>${s.current ? '' : html`<button class="quiet" data-act="sec-kick" data-arg="${s.id}">登出</button>`}</li>`)}</ul>
       <p class="note">14 日沒有使用，或者登入滿 60 日，就要重新登入。</p>
-      <h2>密碼</h2>${making ? html`<form data-submit="password" novalidate>${who}${field('new-password', '新密碼', 'new-password', 'data-input="pw" minlength="12" passwordrules="minlength: 12;"')}${field('new-password2', '再輸入一次', 'new-password', 'data-input="pw" minlength="12"')}<ul class="need" id="need">${list('', '')}</ul><div class="row"><button class="pri" id="pw-go">更改密碼</button><button type="button" data-act="sec-pw">取消</button></div><p id="pw-msg" class="note" role="status"></p></form>` : html`<button data-act="sec-pw">更改密碼</button>`}
-      <h2>最近登入記錄</h2>${me.events?.length ? html`<details><summary>最近 ${me.events.length} 項</summary><table><tbody>${me.events.map(e => html`<tr><td>${at(e.t)}</td><td>${EVENT[e.kind] || e.kind}</td><td>${e.device || ''}</td></tr>`)}</tbody></table></details><p class="note">見到不認得的登入，馬上登出所有裝置，然後更改密碼。</p>` : html`<p class="note">未有記錄。</p>`}
+      ${me.google ? keys.length ? html`<h2>後備登入</h2><p class="note">以前設定的 passkey 和密碼仍然有效，Google 登入有問題時可以用。不想保留，刪除全部 passkey，密碼會一併移除。</p><details${ask || making ? raw(' open') : ''}><summary>passkey 和密碼</summary>${backup(keys)}</details>` : '' : backup(keys)}
+      <h2>最近登入記錄</h2>${me.events?.length ? html`<details><summary>最近 ${me.events.length} 項</summary><table><tbody>${me.events.map(e => html`<tr><td>${at(e.t)}</td><td>${EVENT[e.kind] || e.kind}</td><td>${e.device || ''}</td></tr>`)}</tbody></table></details><p class="note">見到不認得的登入，馬上登出所有裝置，然後${me.google ? '到 myaccount.google.com 檢查 Google 帳戶' : '更改密碼'}。</p>` : html`<p class="note">未有記錄。</p>`}
       <h2>登出</h2><div class="row"><button data-act="sec-out">登出這部裝置</button><button data-act="sec-out-all">登出所有裝置</button>${wiping ? '' : html`<button data-act="sec-wipe">登出並清走本機記錄</button>`}</div>
       ${wiping ? html`<section class="ans" id="wipe" style="margin-top:12px"><p><b>登出並清走本機記錄</b>：作文、生詞、進度、設定、朗讀錄音和已下載的聲音會由這個瀏覽器移除，雲端的一份不受影響，再登入就會取回；朗讀錄音只存在這部裝置，清走之後就沒有了。</p>${wiping === 'sure' ? html`<p class="red">還有 ${unsent() + unsentDocs()} 項未能傳到雲端，清走之後就沒有了。可以先取消，在「設定」下載備份檔。</p>` : ''}<div class="row"><button class="pri" data-act="sec-wipe-go">${wiping === 'sure' ? '照樣清走' : '登出並清走'}</button><button data-act="sec-wipe">取消</button></div></section>` : ''}
       <p class="note" style="margin-top:8px">只按「登出」，學習記錄、你的朗讀錄音和已下載的聲音仍留在這個瀏覽器，任何用這部裝置的人都可能看到。借用或共用的電腦，請選「登出並清走本機記錄」。</p>`);
   },
-  mount() { if (ask && !ask.done) keep('reauth', null, 'again-msg'); },
+  mount() { if (ask && !ask.done && !ask.google) keep('reauth', null, 'again-msg'); },
   leave() { clearInterval(warm); ask = null; making = limit = false; wiping = ''; },
 };
 const refresh = async () => { await load(); securityView.draw(); };

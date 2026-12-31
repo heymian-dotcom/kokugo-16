@@ -2,6 +2,7 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { fail } from './errors.mjs';
+import { createGoogle } from './google.mjs';
 import { gate, hmac, isObj, label, same, sha, token } from './util.mjs';
 
 const KEY = 'auth/state', MIN = 60000, DAY = 86400000;
@@ -26,6 +27,7 @@ export function createAuth({ cfg, store, now }) {
   const kChallenge = hmac(cfg.secret, 'webauthn challenge'), kPassword = hmac(cfg.secret, 'password'), kSession = hmac(cfg.secret, 'session token'), handle = hmac(cfg.secret, 'user handle').toString('base64url');
   const own = [...new Set([...cfg.rpId.split('.'), ...cfg.rpId.split(/[.-]/)])].filter(x => x.length > 3).map(x => x.toLowerCase());
   const load = async () => await store.get(KEY);
+  const google = cfg.google && createGoogle({ cfg, now }), GOOGLE = google ? 'google:' + sha(cfg.google.email) : '', viaGoogle = x => typeof x.key === 'string' && x.key.startsWith('google:');
   // 未登入的請求先看這份三秒內的名單，不認得的 passkey 即時拒絕：洪流碰不到資料庫，就不用設全局上限，擁有者也不會被一起擋住
   let brief = null; const keyIds = () => {
     if (!brief || Math.abs(now() - brief.at) > 3000) { const b = brief = { at: now(), ids: load().then(s => new Set(s?.keys.map(k => k.id))) }; b.ids.catch(() => { if (brief === b) brief = null; }); }
@@ -111,20 +113,33 @@ export function createAuth({ cfg, store, now }) {
   /** 核對 Bearer；沒有登入就丟出 login_required */
   async function session(header) {
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header || ''); if (!m || !genuine(m[1])) fail('login_required', 'please log in');
-    const h = sha(m[1]), s = await load(), x = s && Object.hasOwn(s.sessions, h) ? s.sessions[h] : null; if (!x || dead(x)) fail('login_required', 'please log in');
+    const h = sha(m[1]), s = await load(), x = s && Object.hasOwn(s.sessions, h) ? s.sessions[h] : null; if (!x || dead(x) || (viaGoogle(x) && x.key !== GOOGLE)) fail('login_required', 'please log in'); // 換了擁有者的 Google 帳戶，舊帳戶的登入即時失效
     if (now() - x.seen > 10 * MIN) await store.tx(async t => { const c = await t.get(KEY); if (c?.sessions[h]) { c.sessions[h].seen = now(); t.set(KEY, c); } }); // 不必每個請求都寫
     return { hash: h, ...x };
   }
   const isFresh = x => now() - x.fresh < FRESH;
-  const needFresh = x => { if (!isFresh(x)) fail('reauth_required', 'please confirm your passkey and password again'); };
+  const needFresh = x => { if (!isFresh(x)) fail('reauth_required', 'please confirm that it is you'); };
   const edit = (me, f) => store.tx(async t => { const s = await t.get(KEY); if (!s?.sessions[me.hash]) fail('login_required', 'please log in'); const r = f(s); t.set(KEY, s); return r; });
 
-  const codeOk = (s, code) => !!cfg.setupHash && now() < cfg.setupUntil && typeof code === 'string' && code.length <= 100 && same(sha(code), cfg.setupHash) && !s?.setupUsed?.includes(cfg.setupHash);
+  const codeOk = (s, code) => !google && !!cfg.setupHash && now() < cfg.setupUntil && typeof code === 'string' && code.length <= 100 && same(sha(code), cfg.setupHash) && !s?.setupUsed?.includes(cfg.setupHash);
   const closed = () => fail('setup_closed', 'this setup code is not valid');
 
   return {
     session, needFresh,
-    ready: async () => (await keyIds()).size > 0,
+    /** 公開的狀態：有沒有擁有者、有哪些登入方法。google 是 Firebase 的網頁設定，不含電郵 */
+    async ready() { const passkey = (await keyIds()).size > 0; return { ready: passkey || !!google, passkey, ...(google && { google: cfg.google.web }) }; },
+    async googleLogin({ token: t, device }) {
+      if (!google) fail('not_found', 'Google login is not set up'); const seen = await google(t), dev = label(device);
+      const out = await store.tx(async tx => {
+        const s = await tx.get(KEY) ?? { keys: [], pw: null, sessions: {}, used: {}, fails: 0, lockUntil: 0, setupUsed: [], events: [], created: now() };
+        if (!spend(s, seen)) return null; event(s, 'google_login', dev); const tok = openSession(s, dev, GOOGLE); tx.set(KEY, s); return { token: tok };
+      });
+      return out ?? fail('bad_login', 'login failed');
+    },
+    async googleReauth(me, { token: t }) {
+      if (!google) fail('not_found', 'Google login is not set up'); const seen = await google(t);
+      return await edit(me, s => { if (!spend(s, seen)) fail('bad_login', 'login failed'); s.sessions[me.hash].fresh = now(); event(s, 'reauth', me.device); return { ok: true }; });
+    },
     async setupOptions({ code }) { if (!codeOk(null, code) || !codeOk(await load(), code)) closed(); return createOptions('setup', cfg.setupHash); }, // 先核對碼本身，亂試的碰不到資料庫
     async setupFinish({ code, password, credential, device }) {
       if (!codeOk(null, code) || !codeOk(await load(), code)) closed(); const dev = label(device);
@@ -150,14 +165,14 @@ export function createAuth({ cfg, store, now }) {
       return {
         passkeys: s.keys.map(({ id, name, created, used }) => ({ id, name, created, used })),
         sessions: Object.entries(s.sessions).filter(([, x]) => !dead(x)).map(([h, x]) => ({ id: x.id, device: x.device, created: x.created, seen: x.seen, current: h === me.hash })).sort((a, b) => b.seen - a.seen),
-        events: s.events,
+        events: s.events, google: cfg.google?.email ?? null,
       };
     },
-    async passkeyOptions(me) { needFresh(me); return createOptions('passkey', me.hash, (await load())?.keys ?? []); },
+    async passkeyOptions(me) { needFresh(me); const s = await load(); if (!s?.pw) fail('conflict', 'there is no password to go with a passkey'); return createOptions('passkey', me.hash, s.keys); },
     async passkeyFinish(me, { credential, name }) {
       needFresh(me); const ch = challengeOf(credential), key = await newKey(credential, 'passkey', me.hash, label(name, 60, 'Passkey'));
       return edit(me, s => {
-        if (!spend(s, ch)) fail('bad_request', 'the passkey could not be verified', { param: 'credential' });
+        if (!s.pw) fail('conflict', 'there is no password to go with a passkey'); if (!spend(s, ch)) fail('bad_request', 'the passkey could not be verified', { param: 'credential' });
         if (s.keys.some(k => k.id === key.id)) fail('conflict', 'this passkey is already registered'); if (s.keys.length >= MAX_KEYS) fail('conflict', 'too many passkeys');
         s.keys.push(key); event(s, 'passkey_added', me.device); return { ok: true, id: key.id };
       }).finally(() => { brief = null; });
@@ -165,14 +180,15 @@ export function createAuth({ cfg, store, now }) {
     async passkeyDelete(me, id) {
       needFresh(me);
       return edit(me, s => {
-        if (!s.keys.some(k => k.id === id)) fail('not_found', 'no such passkey'); if (s.keys.length < 2) fail('conflict', 'the last passkey cannot be deleted');
+        if (!s.keys.some(k => k.id === id)) fail('not_found', 'no such passkey'); if (s.keys.length < 2 && !google) fail('conflict', 'the last passkey cannot be deleted');
         // 通常是因為失去了那部裝置，所以用它登入的地方也一併登出（自己這個除外）
-        s.keys = s.keys.filter(k => k.id !== id); for (const [h, x] of Object.entries(s.sessions)) if (x.key === id && h !== me.hash) delete s.sessions[h];
+        s.keys = s.keys.filter(k => k.id !== id); if (!s.keys.length) s.pw = null; // 有 Google 登入才會刪到一個不剩，密碼也就用不着了
+        for (const [h, x] of Object.entries(s.sessions)) if (x.key === id && h !== me.hash) delete s.sessions[h];
         event(s, 'passkey_removed', me.device); return { ok: true };
-      });
+      }).finally(() => { brief = null; });
     },
     sessionDelete: (me, id) => edit(me, s => { const h = Object.keys(s.sessions).find(k => s.sessions[k].id === id); if (!h) fail('not_found', 'no such session'); delete s.sessions[h]; event(s, 'session_removed', me.device); return { ok: true }; }),
-    async password(me, { password }) { needFresh(me); const pw = await makePassword(password); return edit(me, s => { s.pw = pw; event(s, 'password_changed', me.device); return { ok: true }; }); },
+    async password(me, { password }) { needFresh(me); const pw = await makePassword(password); return edit(me, s => { if (!s.pw) fail('conflict', 'password login is not in use'); s.pw = pw; event(s, 'password_changed', me.device); return { ok: true }; }); },
     note: (me, kind) => edit(me, s => event(s, kind, me.device)),
   };
 }

@@ -35,6 +35,7 @@ GOOD = "sk-proj-" + "Ab3dEf6h" * 8
 NEXT = "sk-proj-" + "Zz9yXx8w" * 8
 ANT = "sk-ant-api03-" + "Qq7wEe5r" * 8
 PERSONAL = "sk-ant-usr-" + "F4_ke-9x" * 8
+ACCOUNT = "student@example.net"
 ALL = [m for _, group in setup.MODELS for m in group]
 
 
@@ -59,9 +60,15 @@ class Web(BaseHTTPRequestHandler):
     def do_POST(self):
         self.do_GET()
 
+    do_PATCH = do_POST
+
     def do_GET(self):
         w, origin = self.world, self.headers.get("Origin")
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or "{}")
+        if self.path.startswith("/google/"):
+            return self.google(w, self.path[8:], body)
+        if self.path == "/window/__/auth/handler":
+            return self.reply(200 if w.fb["sites"] else 404, "<html></html>", html=True)
         if self.path == "/openai/v1/models":
             key = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
             w.bearer = self.headers.get("Authorization")
@@ -82,13 +89,66 @@ class Web(BaseHTTPRequestHandler):
             return self.reply(403, {"error": {"code": "forbidden", "message": "origin"}})
         allow = {"Access_Control_Allow_Origin": origin}
         if self.path == "/run/v1/status":
-            return self.reply(200, {"ok": True, "ready": w.owner, "version": "9.9"}, **allow)
+            return self.reply(200, {
+                "ok": True, "ready": w.owner or "OWNER_EMAIL" in svc["env"], "version": "9.9",
+                **({"google": {"apiKey": "x"}} if "OWNER_EMAIL" in svc["env"] else {})}, **allow)
         if self.path == "/run/v1/setup/options":
             env = svc["env"]
             good = (hashlib.sha256(body["code"].encode()).hexdigest() == env.get("SETUP_HASH")
                     and int(env["SETUP_UNTIL"]) > time.time())
             return self.reply(200 if good else 403, {})
         self.reply(401, {"error": {"code": "login_required", "message": "sign in"}}, **allow)
+
+    def google(self, w, path, body):
+        """假的 Firebase、Identity Toolkit 和 Firebase Hosting。路徑和欄位照官方的 discovery 文件。"""
+        fb, home, what = w.fb, f"projects/{PROJECT}", self.command + " " + path
+        assert self.headers["Authorization"] == "Bearer ya29.fake-token" and self.headers["X-Goog-User-Project"] == PROJECT
+        fb["calls"].append(what)
+        if "identitytoolkit.googleapis.com" not in w.state()["apis"]:
+            return self.reply(403, {"error": {"code": 403, "status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}})
+        if fb["busy"]:
+            fb["busy"] -= 1
+            return self.reply(503, {"error": {"code": 503, "status": "UNAVAILABLE"}})
+        if what == f"GET firebase/v1beta1/{home}":
+            return self.reply(200, {"projectId": PROJECT}) if fb["added"] else self.reply(403, {"error": {"code": 403, "message": "The caller does not have permission"}})
+        if what == f"POST firebase/v1beta1/{home}:addFirebase":
+            if not fb["tos"]:
+                return self.reply(403, {"error": {"code": 403, "details": [{"detail": "x" * 400 + "Firebase Tos Not Accepted"}]}})
+            fb["added"] = True
+            return self.reply(200, {"name": "operations/1"})
+        if what.startswith("GET firebase/v1beta1/operations/"):
+            return self.reply(200, {"done": True, "response": fb["apps"][-1] if path.endswith("/2") else {}})
+        assert fb["added"], what
+        if what == f"GET firebase/v1beta1/{home}/webApps?pageSize=100":
+            return self.reply(200, {"apps": fb["apps"]} if fb["apps"] else {})
+        if what == f"POST firebase/v1beta1/{home}/webApps":
+            fb["apps"].append({"appId": "1:2:web:3", "displayName": body["displayName"]})
+            return self.reply(200, {"name": "operations/2"})
+        if what == f"GET firebase/v1beta1/{home}/webApps/1:2:web:3/config":
+            return self.reply(200, {"apiKey": "AIza-fake-web-key-0000000000", "authDomain": PROJECT + ".firebaseapp.com", "projectId": PROJECT})
+        if what == f"GET hosting/v1beta1/{home}/sites":
+            return self.reply(200, {"sites": fb["sites"]} if fb["sites"] else {})
+        if what == f"POST hosting/v1beta1/{home}/sites?siteId={PROJECT}":
+            fb["sites"].append({"name": home + "/sites/" + PROJECT})
+            return self.reply(200, fb["sites"][0])
+        if what == f"GET identity/v2/{home}/defaultSupportedIdpConfigs/google.com":
+            fb["asked"] += 1
+            if fb["hand"] and fb["asked"] >= fb["hand"]:
+                fb["on"] = True  # 使用者在網頁按好了
+            return self.reply(200, {"enabled": True, "clientSecret": "GOCSPX-hidden"}) if fb["on"] else self.reply(404, {"error": {"code": 404, "message": "CONFIGURATION_NOT_FOUND"}})
+        if what == "POST firebase/v1alpha/firebase:provisionFirebaseApp":
+            auth = body["firebaseAuthInput"]
+            assert body["parent"] == home and body["appNamespace"] == "1:2:web:3" and auth["googleSigninProviderConfig"]["customerSupportEmail"] == ACCOUNT
+            if not fb["auto"]:
+                return self.reply(400, {"error": {"code": 400, "message": "brand of owner@example.com cannot be created"}})
+            fb["on"] = auth["googleSigninProviderMode"] == "PROVIDER_ENABLED"
+            return self.reply(200, {"name": "operations/3"})
+        if what == f"GET identity/v2/{home}/config":
+            return self.reply(200, {"authorizedDomains": fb["domains"]})
+        if what == f"PATCH identity/v2/{home}/config?updateMask=authorizedDomains":
+            fb["domains"] = body["authorizedDomains"]
+            return self.reply(200, {})
+        raise AssertionError(what)
 
 
 def as_setup(argv):
@@ -99,6 +159,9 @@ def as_setup(argv):
     def request(url, **kw):
         url = re.sub(r"^https://kokugo-ai-[a-z0-9.-]+\.run\.app", base + "/run", url)
         url = url.replace("https://api.openai.com", base + "/openai").replace("https://api.anthropic.com", base + "/anthropic")
+        for name in ("firebase", "identitytoolkit", "firebasehosting"):
+            url = url.replace(f"https://{name}.googleapis.com", f"{base}/google/" + {"identitytoolkit": "identity", "firebasehosting": "hosting"}.get(name, name))
+        url = re.sub(r"^https://[a-z0-9-]+\.firebaseapp\.com", base + "/window", url)
         assert url.startswith(base), "測試不可以連到外面"
         return real(url, **kw)
 
@@ -124,8 +187,11 @@ class World:
             (self.home / "server" / name).parent.mkdir(parents=True, exist_ok=True)
             (self.home / "server" / name).write_text("1")
         self.owner, self.leaky, self.openai, self.claude, self.models = False, False, [], [], ALL
+        self.fb = {"added": False, "tos": True, "apps": [], "sites": [], "on": False, "auto": True, "hand": 0, "asked": 0, "busy": 0,
+                   "domains": ["localhost", PROJECT + ".firebaseapp.com"], "calls": []}
+        self.auto = {"只准這個 Google 帳戶登入網站": ""}  # 每次都會問的，測試不用逐個寫
         self.save({
-            "projects": {PROJECT: setup.NUMBER, "other": "999"}, "current": PROJECT, "billing": True, "apis": [],
+            "account": ACCOUNT, "projects": {PROJECT: setup.NUMBER, "other": "999"}, "current": PROJECT, "billing": True, "apis": [],
             "sa": [], "db": None, "buckets": {}, "taken": [], "secrets": {}, "iam": [], "lag": 2, "service": None,
             "builds": 0, "broken": False, "walled": False, "fail": [], "hang": "",
         })
@@ -137,6 +203,11 @@ class World:
         self.web.shutdown()
         self.web.server_close()
         shutil.rmtree(self.home)
+
+    def by_passkey(self):
+        """Firebase 開不到，使用者選擇暫時不設定 Google 登入。"""
+        self.fb["auto"] = False
+        self.auto["想暫時不設定 Google 登入"] = "n"
 
     def state(self):
         for _ in range(50):
@@ -181,10 +252,13 @@ class World:
                     except OSError:
                         break
                 out = raw.decode("utf-8", "replace")
-                if todo and todo[0][0] in out[at:]:
+                say = todo[0][1] if todo and todo[0][0] in out[at:] else next((v for k, v in self.auto.items() if k in out[at:] and out.endswith("> ")), None)
+                if say is not None:
+                    if todo and todo[0][0] in out[at:]:
+                        todo.pop(0)
                     at = len(out)
                     time.sleep(0.05)
-                    os.write(fd, (todo.pop(0)[1] + "\n").encode())
+                    os.write(fd, (say + "\n").encode())
         finally:
             os.close(fd)
             try:
@@ -231,6 +305,8 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn(ANT[13:25], out)
         self.assertNotIn(PERSONAL[11:23], out)
         self.assertNotIn("owner@example.com", out)
+        self.assertNotIn("ya29.", out)
+        self.assertNotIn("GOCSPX", out)
         if code is not None:
             self.assertEqual(code, 0 if ok else 1, out)
         return out
@@ -251,9 +327,9 @@ class SetupTest(unittest.TestCase):
 
     def test_first_install(self):
         out = self.install(owner=False)
-        self.link(out)
-        for text in ("支援地區名單目前沒有香港", setup.COUNTRIES, "0 至 3 美元", "後端回應正常，版本 9.9",
-                     "其他網站的要求會被拒絕", "未登入的要求會被拒絕", "▀", "教學和批改：可用"):
+        self.assertNotIn("#setup-", out)
+        for text in ("只准這個 Google 帳戶登入網站：" + ACCOUNT, "Google 登入已開啟", f"按「用 Google 帳戶登入」，選 {ACCOUNT}", setup.PAGE + "#login","支援地區名單目前沒有香港", setup.COUNTRIES, "0 至 3 美元", "後端回應正常，版本 9.9",
+                     "其他網站的要求會被拒絕", "未登入的要求會被拒絕", "教學和批改：可用"):
             self.assertIn(text, out)
         self.assertNotIn("告訴維護者", out)
         s = self.w.state()
@@ -275,6 +351,11 @@ class SetupTest(unittest.TestCase):
         self.assertEqual({k: env[k] for k in ("STORE", "FIRESTORE_DB", "BUCKET", "ORIGIN", "RP_ID")}, {
             "STORE": "firestore", "FIRESTORE_DB": "kokugo", "BUCKET": "kokugo-ai-" + setup.NUMBER,
             "ORIGIN": "https://heymian-dotcom.github.io", "RP_ID": "heymian-dotcom.github.io"})
+        self.assertEqual({k: env[k] for k in setup.LOGIN}, {
+            "OWNER_EMAIL": ACCOUNT, "FIREBASE_PROJECT": PROJECT, "FIREBASE_KEY": "AIza-fake-web-key-0000000000", "FIREBASE_DOMAIN": PROJECT + ".firebaseapp.com"})
+        self.assertNotIn("SETUP_HASH", env)
+        self.assertEqual(self.w.fb["domains"], ["localhost", PROJECT + ".firebaseapp.com", "heymian-dotcom.github.io"])
+        self.assertEqual((len(self.w.fb["apps"]), len(self.w.fb["sites"])), (1, 1))
         self.assertEqual(s["service"]["pins"], {"OPENAI_API_KEY": setup.KEY + ":1", "SERVER_SECRET": setup.SALT + ":1"})
         deploy = self.w.calls("run deploy")[0]["argv"]
         for flag in ("--allow-unauthenticated", "--min=0", "--max=2", "--cpu=1", "--memory=1Gi", "--concurrency=40",
@@ -294,7 +375,8 @@ class SetupTest(unittest.TestCase):
         # 全形數字也要認得
         out = self.play(answers=[("輸入數字", "１")])
         self.assertIn("程式沒有改動", out)
-        self.assertIn("登入方法和學習記錄沒有改動", out)
+        self.assertIn("金鑰和學習記錄沒有改動", out)
+        self.assertNotIn("Google 帳戶登入網站", out)  # 設定過就不再問
         self.assertNotIn("#setup-", out)
         self.assertEqual(self.w.state(), before)
         lines = [" ".join(c["argv"]) for c in self.w.calls()[count:]]
@@ -310,7 +392,64 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(after["service"]["env"], s["service"]["env"])
         self.assertEqual(after["secrets"], before["secrets"])
 
+    def test_move_from_passkey_to_google(self):
+        """現有的安裝：更新一次就多了 Google 登入，兩條金鑰、資料和程式以外的東西都不變。"""
+        self.w.by_passkey()
+        self.link(self.install())
+        self.play(["--claude"], [("（不會顯示）", PERSONAL)])
+        before = self.w.state()
+        self.assertIn("SETUP_HASH", before["service"]["env"])
+        self.w.fb["auto"] = True
+        (self.w.home / "server/lib/a.mjs").write_text("2")
+        out = self.play(["--update"])
+        self.assertIn(f"按「用 Google 帳戶登入」，選 {ACCOUNT}", out)
+        self.assertNotIn(PASTE, out)
+        after = self.w.state()
+        self.assertEqual((after["secrets"], after["service"]["pins"], after["buckets"], after["db"]), (before["secrets"], before["service"]["pins"], before["buckets"], before["db"]))
+        self.assertEqual(after["service"]["env"]["OWNER_EMAIL"], ACCOUNT)
+        self.assertNotIn("SETUP_HASH", after["service"]["env"])
+        self.assertNotIn("SETUP_UNTIL", after["service"]["env"])
+        self.assertIn("登入：Google 帳戶", self.play(["--status"]))
+        self.assertIn("沒有設定連結", self.play(["--reset"], ok=False))
+        self.assertEqual(self.w.state(), after)
+
+    def test_change_google_account(self):
+        self.install()
+        before = self.w.state()
+        out = self.play(answers=[("輸入數字", "3"), ("只准這個 Google 帳戶", "not an email"), ("不像電郵", "Me.Too@Example.org")])
+        self.assertIn("選 me.too@example.org", out)
+        after = self.w.state()
+        self.assertEqual(after["service"]["env"], before["service"]["env"] | {"OWNER_EMAIL": "me.too@example.org"})
+        self.assertEqual((after["builds"], len(self.w.fb["apps"]), len(self.w.fb["domains"])), (1, 1, 3))
+
+    def test_google_steps_by_hand(self):
+        """自動開不到的兩步：接受條款、開 Google 登入。說明怎樣按，做好就接着做。"""
+        self.w.fb |= {"tos": False, "auto": False, "hand": 3, "busy": 2}
+        job = threading.Timer(2, lambda: self.w.fb.update(added=True))
+        job.start()
+        press = ("想暫時不設定 Google 登入", "")
+        self.w.auto["想暫時不設定 Google 登入"] = ""
+        out = self.play(answers=[GO, press, (PASTE, GOOD)])
+        for text in ("接受 Firebase 的條款", "forceCheckTos", f"project/{PROJECT}/authentication/providers", "（電郵）", "Google 登入已開啟"):
+            self.assertIn(text, out)
+        self.assertEqual(self.w.state()["service"]["env"]["OWNER_EMAIL"], ACCOUNT)
+
+    def test_google_skipped(self):
+        self.install()
+        before = self.w.state()
+        self.w.fb["on"] = False
+        self.w.by_passkey()
+        self.assertIn("現有的登入方法沒有改動", self.play(["--google"], ok=False))
+        self.assertEqual(self.w.state(), before)
+
+    def test_unknown_google_account(self):
+        self.w.change(account="(unset)")
+        self.w.auto.clear()
+        out = self.play(answers=[GO, ("輸入 Google 帳戶的電郵", ""), ("不像電郵", ACCOUNT), (PASTE, GOOD)])
+        self.assertIn("Google 登入已開啟", out)
+
     def test_expired_link_is_reissued_without_rebuilding(self):
+        self.w.by_passkey()
         first = self.link(self.install(owner=False))
         self.assertNotEqual(first, self.link(self.play(answers=[("輸入數字", "1")])))
         self.assertEqual(self.w.state()["builds"], 1)
@@ -388,7 +527,7 @@ class SetupTest(unittest.TestCase):
         self.w.change(hang="")
         count = len(self.w.calls())
         out = self.play(answers=[GO, ("直接按 Enter 沿用", "")])
-        self.link(out)
+        self.assertIn("全部完成", out)
         self.assertNotIn(PASTE, out)
         lines = [" ".join(c["argv"]) for c in self.w.calls()[count:]]
         self.assertFalse([x for x in lines if re.search(r" create | versions add ", x)], lines)
@@ -402,6 +541,8 @@ class SetupTest(unittest.TestCase):
 
         def one(cmd):
             w = World()
+            if cmd == "run services update":
+                w.by_passkey()  # 發設定連結才有這一步
             try:
                 w.change(fail=[{"cmd": cmd, "times": 2, "err": "INTERNAL: something odd"}])
                 code, out = w.play((), [GO, (PASTE, GOOD)] if cmd not in steps[:1] else [GO])
@@ -414,7 +555,7 @@ class SetupTest(unittest.TestCase):
                 else:
                     answers = [GO, ("直接按 Enter 沿用", "") if have else (PASTE, GOOD)]
                 code, out = w.play((), answers)
-                assert code == 0 and "#setup-" in out, out
+                assert code == 0 and ("#setup-" if cmd == "run services update" else "全部完成") in out, out
                 state = w.state()
                 assert state["secrets"] == {setup.KEY: ["ENABLED"], setup.SALT: ["ENABLED"]}, state
                 assert len(state["buckets"]) == 1 and len(state["iam"]) == 5 and len(state["sa"]) == 2, state
@@ -427,6 +568,7 @@ class SetupTest(unittest.TestCase):
                     job.result()
 
     def test_transient_errors_are_retried(self):
+        self.w.by_passkey()
         self.w.change(fail=[
             {"cmd": "projects add-iam-policy-binding", "times": 2, "err": "ABORTED: There were concurrent policy changes."},
             {"cmd": "firestore databases describe", "times": 2, "err":
@@ -452,6 +594,7 @@ class SetupTest(unittest.TestCase):
         self.assertIn("上次更新未完成", self.play(["--status"], ok=False))
 
     def test_reset(self):
+        self.w.by_passkey()
         self.install()
         before, count = self.w.state(), len(self.w.calls())
         out = self.play(["--reset"], [GO])
@@ -533,7 +676,7 @@ class SetupTest(unittest.TestCase):
         self.install()
         before, count = self.w.state(), len(self.w.calls())
         out = self.play(["--status"])
-        for text in ("程式：最新", "登入：已設定", "金鑰：第 1 版"):
+        for text in ("程式：最新", "登入：Google 帳戶", "金鑰：第 1 版"):
             self.assertIn(text, out)
         self.assertEqual(self.w.state(), before)
         self.assertFalse([c for c in self.w.calls()[count:] if MUTATE.search(" ".join(c["argv"]))])
@@ -550,13 +693,15 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.w.state()["service"]["env"]["LIMIT_USD"], "80")
 
     def test_picks_the_project_the_page_knows(self):
+        self.w.by_passkey()
         self.w.change(current="other")
         out = self.install(owner=False)
         self.assertIn(f"網頁對應的專案是「{PROJECT}」", out)
         self.link(out)
 
     def test_other_project(self):
-        self.w.change(projects={"mine": "111", "other": "999"}, current="other")
+        self.w.by_passkey()
+        self.w.change(projects={PROJECT: "111", "other": "999"}, current="other")
         out = self.play(answers=[("輸入數字", "1"), GO, (PASTE, GOOD)])
         self.assertIn(setup.NUMBER, out)
         self.assertIn("https://kokugo-ai-111.asia-northeast1.run.app", out)
@@ -573,6 +718,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.w.state()["service"]["env"]["BUCKET"], name)
 
     def test_google_blocks_public_access(self):
+        self.w.by_passkey()
         self.w.change(walled=True)
         self.link(self.install(owner=False))
         self.assertTrue([c for c in self.w.calls("run services update") if "--no-invoker-iam-check" in c["argv"]])

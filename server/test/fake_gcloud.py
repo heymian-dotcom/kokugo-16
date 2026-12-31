@@ -47,6 +47,12 @@ def main(argv):
     if line == "config get-value project":
         print(state["current"] or "(unset)")
         sys.exit(0)
+    if line == "config get-value account":
+        print(state["account"])
+        sys.exit(0)
+    if line == "auth print-access-token":
+        print("ya29.fake-token")
+        sys.exit(0)
     if line.startswith("projects describe"):
         for pid, number in state["projects"].items():
             if words[2] in (pid, number):
@@ -154,6 +160,8 @@ def main(argv):
             state["builds"] += 1
         svc = state["service"] or fail("Cannot find service")
         svc["env"] |= pairs("--update-env-vars")
+        for gone in filter(None, flags.get("--remove-env-vars", "").split(",")):
+            svc["env"].pop(gone, None)
         svc["pins"] |= pairs("--update-secrets")
         for gone in filter(None, flags.get("--remove-secrets", "").split(",")):
             svc["pins"].pop(gone, None)

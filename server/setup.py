@@ -42,9 +42,14 @@ CLAUDE = "claude-opus-5-6"
 CLAUDE_KEYS = "https://platform.claude.com/settings/keys"
 COUNTRIES = "https://developers.openai.com/api/docs/supported-countries"
 CONSOLE = "https://console.cloud.google.com/"
+FIREBASE = "https://firebase.googleapis.com/"
+IDENTITY = "https://identitytoolkit.googleapis.com/v2/"
+HOSTING = "https://firebasehosting.googleapis.com/v1beta1/"
+FIREBASE_SITE = "https://console.firebase.google.com/"
+LOGIN = ("OWNER_EMAIL", "FIREBASE_PROJECT", "FIREBASE_KEY", "FIREBASE_DOMAIN")  # 後端開 Google 登入要的四項，都不是秘密
 APIS = (
     "cloudresourcemanager", "iam", "run", "cloudbuild", "artifactregistry",
-    "firestore", "storage", "secretmanager", "logging",
+    "firestore", "storage", "secretmanager", "logging", "firebase", "firebasehosting", "identitytoolkit",
 )
 # DESIGN.md 和網頁會用到的模型；缺了哪個，後端會改用同組其他模型。
 MODELS = (
@@ -59,7 +64,8 @@ USAGE = """不加任何參數就會出現選單。可用的參數：
   --update        更新到最新版本，登入和資料不變
   --key           更換 OpenAI 金鑰
   --claude        加入或更換 Claude 金鑰，同時更新後端
-  --reset         重新設定登入，保留學習記錄
+  --google        設定 Google 登入，或者換另一個 Google 帳戶
+  --reset         重新設定 passkey 登入（只在沒有用 Google 登入時）
   --limit 美元    更改每月 AI 費用上限
   --status        檢查狀態，不作改動
   --project ID    指定 Google Cloud 專案"""
@@ -137,7 +143,7 @@ REASONS = (
 def clean(text, lines=6):
     """原始訊息可以幫助維護者找原因，但先去掉電郵和任何像金鑰的字串。"""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
-    text = re.sub(r"\bsk-[\w*-]{6,}", "（已隱藏）", text)
+    text = re.sub(r"\bsk-[\w*-]{6,}|\bya29\.[\w.-]+", "（已隱藏）", text)
     text = re.sub(r"[\w.+-]+@(?![\w.-]*gserviceaccount\.com)[\w-]+\.[\w.-]+", "（電郵）", text)
     rows = [r.strip()[:300] for r in text.splitlines() if r.strip(" .\t")]
     return "\n".join("  | " + r for r in rows[-lines:])
@@ -391,12 +397,135 @@ class Cloud:
                    what=f"未能設定權限 {role}", wait=GONE)
         return bucket
 
+    # ------------------------------------------------------------ Google 登入
+
+    def rest(self, method, url, body=None, *, what, miss=None):
+        """Firebase 沒有 gcloud 指令，所以用同一個登入直接呼叫官方接口。miss：不存在時的回傳值。"""
+        for pause in (3, 5, 10, 15, 20, None):
+            code, out, err = gcloud(["auth", "print-access-token", "--quiet"])
+            if code:
+                raise failure(what, err)
+            code, _, reply = http(url, body, method, Authorization="Bearer " + out.strip(), X_Goog_User_Project=self.project)
+            if code == 200:
+                return reply or {}
+            if code == 404 and miss is not None:
+                return miss
+            error = json.dumps((reply or {}).get("error") or f"HTTP {code}", ensure_ascii=False)
+            if "Tos Not Accepted" in error:
+                raise Stop("未接受 Firebase 的條款", "tos")
+            if pause is None or not (code in (0, 429) or code >= 500 or "ABORTED" in error or (re.search(OFF, error) and self.enabled)):
+                raise failure(what, error)
+            time.sleep(pause)
+
+    def wait(self, job, what):
+        """等 Firebase 的長工序完成。"""
+        for turn in range(60):
+            if job.get("done") or not job.get("name"):
+                if job.get("error"):
+                    raise failure(what, json.dumps(job["error"], ensure_ascii=False))
+                return job.get("response") or {}
+            time.sleep(min(1 + turn, 5))
+            job = self.rest("GET", FIREBASE + "v1beta1/" + job["name"], what=what)
+        raise Stop(f"{what}：等了太久。{AGAIN}")
+
+    def by_hand(self, problem, link, steps, test):
+        """自動做不到的一步，請使用者在 Firebase 的網頁按。回傳有沒有做好。"""
+        say(f"\n{problem}\n  1. 用同一個 Google 帳戶打開：{link}\n  2. {steps}")
+        while True:
+            if ask("  做好之後，回來按 Enter；想暫時不設定 Google 登入，輸入 n > ") == "n":
+                return False
+            if test():
+                return True
+            say("  還未見到。如果剛剛才按，等十幾秒再試。")
+
+    def google(self, now, change=False):
+        """開 Firebase Authentication 的 Google 登入。回傳後端要的環境變數；使用者選擇不設定就是空的。"""
+        have = {k: now.env.get(k, "") for k in LOGIN} if now else {}
+        if have and all(have.values()) and not change:
+            return have
+        say("\n設定 Google 登入。以後打開網站，按一下「用 Google 帳戶登入」就可以，不用設定碼、passkey 和密碼。")
+        me = gcloud(["config", "get-value", "account", "--quiet"])[1].strip().lower()
+        me = me if "@" in me else ""
+        while True:
+            mail = ask("只准這個 Google 帳戶登入網站：" + (f"{me}\n直接按 Enter 確定，或者輸入另一個 Google 帳戶的電郵 > " if me else "\n輸入 Google 帳戶的電郵 > ")) or me
+            if re.fullmatch(r"[^\s@,]+@[^\s@,]+\.[^\s@,]+", mail):
+                break
+            say("這不像電郵地址，請再輸入一次。")
+
+        say("    開啟 Firebase（第一次約需一分鐘）")
+        home = f"projects/{self.project}"
+
+        def added():
+            try:
+                return bool(self.rest("GET", FIREBASE + "v1beta1/" + home, what="讀不到 Firebase 專案", miss={}))
+            except Stop as e:
+                if e.kind == "denied":  # 未加入 Firebase 的專案，有時回 403 而不是 404
+                    return False
+                raise
+
+        if not added():
+            try:
+                self.wait(self.rest("POST", f"{FIREBASE}v1beta1/{home}:addFirebase", {}, what="未能開啟 Firebase"), "未能開啟 Firebase")
+            except Stop as e:
+                if e.kind == "login" or not added() and not self.by_hand(
+                        "Google 要你先在網頁接受 Firebase 的條款，並把 Firebase 加到這個專案。" if e.kind == "tos" else f"未能自動開啟 Firebase。\n{e}",
+                        FIREBASE_SITE + "?forceCheckTos=true", f"按「建立專案」，選「將 Firebase 新增至 Google Cloud 專案」，選 {self.project}，一直按到完成（不用開 Google Analytics）。", added):
+                    if e.kind == "login":
+                        raise
+                    return {}
+        apps = self.rest("GET", f"{FIREBASE}v1beta1/{home}/webApps?pageSize=100", what="讀不到 Firebase 的應用程式").get("apps") or []
+        app = next((a for a in apps if a.get("displayName") == "Kokugo 16"), None) or self.wait(self.rest(
+            "POST", f"{FIREBASE}v1beta1/{home}/webApps", {"displayName": "Kokugo 16"}, what="未能登記網頁"), "未能登記網頁")
+        web = self.rest("GET", f"{FIREBASE}v1beta1/{home}/webApps/{app['appId']}/config", what="讀不到 Firebase 的網頁設定")
+
+        # Google 登入的視窗放在 專案.firebaseapp.com，那是 Firebase Hosting 的預設網站。
+        if not self.rest("GET", f"{HOSTING}{home}/sites", what="讀不到 Firebase Hosting", miss={}).get("sites"):
+            try:
+                self.rest("POST", f"{HOSTING}{home}/sites?siteId={self.project}", {}, what="未能建立登入用的網址")
+            except Stop as e:
+                if e.kind == "login":
+                    raise  # 其他情況照做下去，後面會核對登入視窗打不打得開
+
+        def on():
+            return self.rest("GET", IDENTITY + home + "/defaultSupportedIdpConfigs/google.com", what="讀不到登入設定", miss={}).get("enabled") is True
+
+        if not on():
+            say("    開啟 Google 登入")
+            problem = "未能自動開啟 Google 登入，要你在網頁按幾下。"
+            try:
+                self.wait(self.rest("POST", FIREBASE + "v1alpha/firebase:provisionFirebaseApp", {
+                    "parent": home, "appNamespace": app["appId"], "webInput": {},
+                    "firebaseAuthInput": {"googleSigninProviderMode": "PROVIDER_ENABLED", "googleSigninProviderConfig": {
+                        "publicDisplayName": "Kokugo 16", "customerSupportEmail": me or mail}},
+                }, what="未能開啟 Google 登入"), "未能開啟 Google 登入")
+            except Stop as e:
+                if e.kind == "login":
+                    raise
+                problem += f"\n{e}"
+            if not on() and not self.by_hand(problem, f"{FIREBASE_SITE}project/{self.project}/authentication/providers",
+                                             "有「開始使用」就先按它。選「Google」，打開「啟用」，支援電郵選你自己，按「儲存」。", on):
+                return {}
+        rule = self.rest("GET", IDENTITY + home + "/config", what="讀不到登入設定")
+        allowed, host = rule.get("authorizedDomains") or [], SITE.split("//")[1]
+        if host not in allowed:
+            self.rest("PATCH", IDENTITY + home + "/config?updateMask=authorizedDomains", {"authorizedDomains": [*allowed, host]},
+                      what="未能准許網站使用 Google 登入")
+        for turn in range(12):
+            if http(f"https://{web['authDomain']}/__/auth/handler")[0] == 200:
+                break
+            time.sleep(min(3 + turn * 2, 15))
+        else:
+            say(f"    注意：{web['authDomain']} 還未開通，可能要等幾分鐘，登入視窗才打得開。")
+        say("    Google 登入已開啟")
+        return dict(zip(LOGIN, (mail, self.project, web["apiKey"], web["authDomain"])))
+
     # ------------------------------------------------------------ 部署
 
     def update(self, *args, what, note=None):
         self.g("run", "services", "update", NAME, "--region=" + REGION, *args, what=what, note=note)
 
-    def deploy(self, bucket):
+    def deploy(self, bucket, login=None):
+        """login：Google 登入的環境變數。不給就不改動登入方法。"""
         now, source = self.service(), fingerprint()
         claude = (self.versions(CLAUDE_KEY) or [""])[0]
         extra = lambda v: f",ANTHROPIC_API_KEY={CLAUDE_KEY}:{v}" if v else ""  # noqa: E731
@@ -404,10 +533,15 @@ class Cloud:
         # 在控制台停用了 Claude 金鑰的話，要同時解除連結，否則新版本啟動不了。
         put = ["--update-secrets=" + pins, *(["--remove-secrets=ANTHROPIC_API_KEY"] if now and now.claude and not claude else [])]
         env = f"STORE=firestore,FIRESTORE_DB={DB},BUCKET={bucket},ORIGIN={SITE},RP_ID={SITE.split('//')[1]}"
+        extras = ["--update-env-vars=" + env + "".join(f",{k}={v}" for k, v in (login or {}).items())]
+        gone = [k for k in ("SETUP_HASH", "SETUP_UNTIL") if login and now and k in now.env]  # 有 Google 登入，舊的設定碼就作廢
+        if gone:
+            extras.append("--remove-env-vars=" + ",".join(gone))
         if now and now.works and now.source == source:
             say("後端程式沒有改動，不用重新建置")
-            if pins != f"OPENAI_API_KEY={KEY}:{now.key},SERVER_SECRET={SALT}:{now.salt}{extra(now.claude)}":
-                self.update(*put, what="未能更新金鑰", note="更新")
+            fresh = pins != f"OPENAI_API_KEY={KEY}:{now.key},SERVER_SECRET={SALT}:{now.salt}{extra(now.claude)}"
+            if fresh or gone or any(now.env.get(k) != v for k, v in (login or {}).items()):
+                self.update(*put, *extras, what="未能更新設定", note="更新")
             return self.service()
         say("建置和部署後端（約需 3 至 6 分鐘）")
         args = (
@@ -417,7 +551,7 @@ class Cloud:
             "--no-cpu-throttling",  # 回應完結後還要記帳和結束逾時的語音課
             "--service-account=" + self.actor,
             f"--build-service-account=projects/{self.project}/serviceAccounts/{self.builder}",
-            "--update-env-vars=" + env, *put, "--update-labels=app=kokugo,source=" + source,
+            *extras, *put, "--update-labels=app=kokugo,source=" + source,
         )
         full = [*args, "--quiet", "--format=json", "--project=" + self.project]
         for last in (False, True) if self.fresh else (True,):
@@ -455,7 +589,7 @@ class Cloud:
     # ------------------------------------------------------------ 檢查
 
     def check(self, now):
-        """不收費，也不需要登入。回傳有沒有擁有者。"""
+        """不收費，也不需要登入。回傳後端的公開狀態：ready 是有沒有擁有者，google 是有沒有 Google 登入。"""
         say("檢查後端")
         opened = False
         for turn in range(12):
@@ -474,7 +608,7 @@ class Cloud:
             }.get(code, f"後端回應不正常（代碼 {code}）。可能是資料庫權限還未生效，請等五分鐘。")
             raise Stop(f"{hint}{AGAIN}\n網址：{now.url}")
         say(f"    後端回應正常，版本 {body.get('version', '')}")
-        ready = body.get("ready") is True
+        state = {"ready": body.get("ready") is True, "google": bool(body.get("google"))}
         code, head, body = http(now.url + "/v1/me", Origin="https://example.invalid")
         if code != 403 or head.get("Access-Control-Allow-Origin"):
             raise Stop(f"檢查不通過：後端沒有拒絕來自其他網站的要求（代碼 {code}）。請先不要使用，並告訴維護者。")
@@ -483,7 +617,7 @@ class Cloud:
         if code != 401 or (body or {}).get("error", {}).get("code") != "login_required":
             raise Stop(f"檢查不通過：後端沒有要求登入（代碼 {code}）。請先不要使用，並告訴維護者。")
         say("    未登入的要求會被拒絕")
-        return ready
+        return state
 
     def invite(self, now):
         """發出一次性設定碼。雲端只有它的雜湊和到期時間。"""
@@ -532,13 +666,13 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def http(url, post=None, **headers):
+def http(url, post=None, method=None, **headers):
     """回傳（代碼, 標頭, JSON 或 None）。連不上是 0。"""
     data = None if post is None else json.dumps(post).encode()
     headers = {k.replace("_", "-"): v for k, v in headers.items()} | ({"Content-Type": "application/json"} if data else {})
     try:
         try:
-            reply = build_opener(NoRedirect()).open(Request(url, data=data, headers=headers), timeout=25)
+            reply = build_opener(NoRedirect()).open(Request(url, data=data, headers=headers, method=method), timeout=25)
         except HTTPError as e:
             reply = e
         with reply:
@@ -772,6 +906,7 @@ def plan(cloud, unfinished):
   ・Cloud Storage 儲存空間　　聲音、圖像和作業相片
   ・Secret Manager 兩項　　　 OpenAI 金鑰和伺服器秘密（之後可以再加 Claude 金鑰）
   ・兩個專用服務帳戶　　　　　只有運行和建置所需的權限
+  ・Firebase 登入　　　　　　　用你的 Google 帳戶登入，只准你一個人
 
 費用（估計，以帳單為準）
   ・Google Cloud：一個人日常使用，每月約 0 至 3 美元。沒有人使用時會自動停下。
@@ -791,6 +926,7 @@ def plan(cloud, unfinished):
 def install(cloud, now):
     """首次安裝、接續安裝和更新都走這裏。"""
     cloud.enable()
+    login = cloud.google(now)
     have = cloud.versions(KEY)
     if have and not (now and now.works):
         say(f"\n已經存有 OpenAI 金鑰（第 {have[0]} 版）。")
@@ -799,15 +935,34 @@ def install(cloud, now):
     if not have:
         cloud.put_secret(KEY, new_key())
         say("金鑰已存入 Secret Manager。之後約 5 至 10 分鐘不用再輸入，請讓這個畫面開着。\n")
-    now = cloud.deploy(cloud.prepare())
-    finish(cloud, now)
+    before = {k: now.env.get(k) for k in login} if now else {}
+    now = cloud.deploy(cloud.prepare(), login)
+    finish(cloud, now, login, before == login)
 
 
-def finish(cloud, now):
-    if cloud.check(now):
+def finish(cloud, now, login, same=True):
+    state = cloud.check(now)
+    if login:
+        if not state["google"]:
+            raise Stop("後端未開啟 Google 登入。" + AGAIN)
+        say("\n全部完成。金鑰和學習記錄沒有改動。" if same else
+            f"\n全部完成。打開網站，按「用 Google 帳戶登入」，選 {login['OWNER_EMAIL']}。金鑰和學習記錄沒有改動。")
+        say(PAGE if same else PAGE + "#login")
+        if now.url != URL:
+            say("\n網頁還未連到這個後端，所以暫時不能登入。請把以下網址告訴維護者：\n" + now.url)
+    elif state["ready"]:
         say("\n全部完成。登入方法和學習記錄沒有改動。\n" + PAGE)
     else:
         cloud.invite(now)
+
+
+def change_google(cloud, now):
+    cloud.billing()
+    cloud.enable()
+    login = cloud.google(now, change=True)
+    if not login:
+        raise Stop("Google 登入未設定，現有的登入方法沒有改動。")
+    finish(cloud, cloud.deploy(cloud.prepare(), login), login, False)
 
 
 def change_key(cloud, now):
@@ -832,7 +987,7 @@ def change_claude(cloud, now):
     say("金鑰已存入 Secret Manager。之後不用再輸入，請讓這個畫面開着。\n")
     keep = cloud.versions(CLAUDE_KEY)[0]
     now = cloud.deploy(cloud.prepare())
-    if not cloud.check(now):
+    if not cloud.check(now)["ready"]:
         cloud.invite(now)
     old = [v for v in cloud.versions(CLAUDE_KEY) if v != keep]
     for v in old:
@@ -843,6 +998,8 @@ def change_claude(cloud, now):
 
 
 def reset(cloud, now):
+    if now.env.get("OWNER_EMAIL"):
+        raise Stop("現在用 Google 帳戶登入，沒有設定連結。要換帳戶，請用 --google；懷疑有人登入過，在網站的「登入與安全」登出所有裝置。")
     say("\n重新設定登入")
     say("  ・會發出一條新的設定連結。完成新設定的一刻，舊的 passkey、舊密碼和所有裝置的登入都會移除。")
     say("  ・學習記錄、聲音和圖像全部保留。")
@@ -869,7 +1026,8 @@ def status(cloud, now):
     say(f"程式：{'最新' if now.source == fingerprint() else '有新版本，可以選「更新」'}")
     if now.env.get("LIMIT_USD"):
         say(f"部署時設定的每月上限：{now.env['LIMIT_USD']} 美元（網頁上較後更改的優先）")
-    say("登入：" + ("已設定" if cloud.check(now) else "未設定，選「更新」會發出設定連結"))
+    state = cloud.check(now)
+    say("登入：" + ("Google 帳戶" if state["google"] else "passkey 和密碼，可以選「設定 Google 登入」" if state["ready"] else "未設定，請選「設定 Google 登入」"))
 
 
 class Parser(argparse.ArgumentParser):
@@ -882,7 +1040,7 @@ def go(argv):
     parser.add_argument("--help", action="store_true")
     parser.add_argument("--project")
     only = parser.add_mutually_exclusive_group()
-    for name in ("--update", "--key", "--claude", "--reset", "--status"):
+    for name in ("--update", "--key", "--claude", "--google", "--reset", "--status"):
         only.add_argument(name, action="store_true")
     only.add_argument("--limit")
     args = parser.parse_args(argv)
@@ -893,22 +1051,22 @@ def go(argv):
     cloud = Cloud().choose(args.project)
     now = cloud.service()
     if not now or not now.works:
-        if args.key or args.claude or args.reset or args.limit or args.status:
+        if args.key or args.claude or args.google or args.reset or args.limit or args.status:
             raise Stop("後端還未安裝，或者上次更新未完成。請先不加參數執行一次。")
         cloud.billing()
         plan(cloud, bool(now))
         return install(cloud, now)
-    pick = next((k for k in ("update", "key", "claude", "reset", "limit", "status") if getattr(args, k)), None)
+    pick = next((k for k in ("update", "key", "claude", "google", "reset", "limit", "status") if getattr(args, k)), None)
     if not pick:
         say("""已經安裝。請選擇：
-  1　更新到最新版本（未設定登入或連結過期，也選這個）
+  1　更新到最新版本
   2　更換 OpenAI 金鑰
-  3　重新設定登入（保留學習記錄）
+  3　設定 Google 登入，或者換另一個 Google 帳戶
   4　更改每月費用上限
   5　檢查狀態
   6　加入或更換 Claude 金鑰（同時更新後端）
   0　離開""")
-        pick = dict(zip("123456", ("update", "key", "reset", "limit", "status", "claude"))).get(ask("輸入數字 > "))
+        pick = dict(zip("123456", ("update", "key", "google", "limit", "status", "claude"))).get(ask("輸入數字 > "))
         if not pick:
             raise Stop("已離開，沒有做任何改動。")
     if pick == "update":
@@ -917,7 +1075,7 @@ def go(argv):
     elif pick == "limit":
         limit(cloud, args.limit)
     else:
-        {"key": change_key, "claude": change_claude, "reset": reset, "status": status}[pick](cloud, now)
+        {"key": change_key, "claude": change_claude, "google": change_google, "reset": reset, "status": status}[pick](cloud, now)
 
 
 def main(argv=None):

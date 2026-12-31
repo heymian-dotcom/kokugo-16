@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>接上 OpenAI 金鑰　國語十六年</title>
-<meta name="description" content="國語十六年 AI 老師的安裝教程：取得 OpenAI 金鑰、在 Google Cloud Shell 安裝、設定 passkey 和密碼、自我測試。">
+<meta name="description" content="國語十六年 AI 老師的安裝教程：取得 OpenAI 金鑰、在 Google Cloud Shell 安裝、用 Google 帳戶登入、自我測試。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -24,10 +24,11 @@
   <ol class="g-toc">
     <li><a href="#s1">在 OpenAI 取得金鑰</a><span>電腦，10 分鐘</span></li>
     <li><a href="#s2">在 Google 安裝，貼上金鑰</a><span>電腦，10 至 15 分鐘</span></li>
-    <li><a href="#s3">建立 passkey 和密碼</a><span>手機，3 分鐘</span></li>
+    <li><a href="#s3">用 Google 帳戶登入</a><span>手機，1 分鐘</span></li>
     <li><a href="#s4">自我測試</a><span>手機，4 分鐘</span></li>
-    <li><a href="#s5">在電腦登入</a><span>電腦，2 分鐘</span></li>
+    <li><a href="#s5">在電腦登入</a><span>電腦，1 分鐘</span></li>
   </ol>
+  <p><b>已經裝好，想由 passkey 和密碼改用 Google 登入？</b>不用由頭做，看<a href="#google">改用 Google 登入</a>。</p>
 </div></div>
 
 <div class="band"><div class="in g-in">
@@ -43,7 +44,7 @@
   <ul class="g-list">
     <li><b>一部自己的電腦</b>，用來做第 1、2 步。不要用公司電腦或公司網絡，它們可能擋住 Google 的黑色畫面。<br>正在用手機看？在電腦的 Chrome 或 Edge 打開 <code>heymian-dotcom.github.io/kokugo-16/guide.html</code>。</li>
     <li><b>你平時用的手機</b>，用來做第 3、4 步。iPhone 要 iOS 16 或以上。教程一直開在電腦上看，手機只用來操作。</li>
-    <li><b>Google 帳戶</b>，要是專案編號 <code>280226917634</code> 的擁有者，即是「日本語日和」（hiyori）用的那個專案。程式會自動找到它，不用抄編號。</li>
+    <li><b>Google 帳戶</b>，要是專案編號 <code>280226917634</code> 的擁有者，即是「日本語日和」（hiyori）用的那個專案。程式會自動找到它，不用抄編號。以後登入網站也是用它。</li>
     <li><b>信用卡</b>，用來在 OpenAI 加值。</li>
   </ul>
   <div class="g-warn"><h3>先決定：使用地區</h3><p>OpenAI 的<a href="https://developers.openai.com/api/docs/supported-countries" target="_blank" rel="noopener">支援地區名單</a>有日本、台灣、新加坡，目前沒有香港。官方說明：在名單以外的地方使用，帳戶可能被封鎖或暫停。接受這個風險才繼續，加值前先想清楚，因為已買的額度通常不能退款。</p></div>
@@ -125,7 +126,14 @@
   </ol>
   <p><b>編號不同，或者畫面叫你從名單選一個專案：</b>不要選，直接按 <kbd>Enter</kbd> 離開。這是登入了另一個 Google 帳戶，切換之後由 2-1 再做。</p>
 
-  <h3>2-4　貼上金鑰</h3>
+  <h3>2-4　確認登入網站的 Google 帳戶</h3>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">設定 Google 登入。……
+只准這個 Google 帳戶登入網站：<u>你的電郵</u>
+直接按 Enter 確定，或者輸入另一個 Google 帳戶的電郵 &gt; <b class="cur"> </b></pre>
+  <p>電郵是你自己的，就按 <kbd>Enter</kbd>。想用另一個帳戶登入，就輸入那個電郵。等一兩分鐘，會看到「Google 登入已開啟」。</p>
+  <p>如果畫面說「要你先在網頁接受 Firebase 的條款」或「要你在網頁按幾下」，照它寫的一步步按，做好再回來按 <kbd>Enter</kbd>。</p>
+
+  <h3>2-5　貼上金鑰</h3>
   <pre class="g-term" aria-label="Cloud Shell 畫面示例">請貼上 OpenAI 金鑰（sk- 開頭），然後按 Enter。畫面不會顯示任何字，這是正常的。
 OpenAI 金鑰（不會顯示）：<b class="cur"> </b></pre>
   <p>最後一行是「OpenAI 金鑰（不會顯示）：」，才做以下三件事：</p>
@@ -145,38 +153,27 @@ OpenAI 金鑰（不會顯示）：<b class="cur"> </b></pre>
 金鑰已存入 Secret Manager。之後約 5 至 10 分鐘不用再輸入，請讓這個畫面開着。</pre>
   <p>到這裏，金鑰已經入好。隨便複製這一頁的一個字，蓋過剪貼簿裏的金鑰，再關掉 OpenAI 的分頁。</p>
 
-  <h3>2-5　等 5 至 10 分鐘</h3>
-  <p>不用輸入任何東西。畫面每半分鐘會寫「仍在進行」，就是正常。不要關分頁，也不要讓電腦睡眠。等的時候可以先在手機做 3-1。</p>
-  <p>完成時會看到 QR code：</p>
-  <pre class="g-term" aria-label="Cloud Shell 畫面示例">最後一步：設定登入方法
-用你日常使用的手機掃描 QR code，或者打開以下連結。
-連結 1 小時內有效，只可用一次，請不要轉發。
-
-    <span class="g-qr">QR code</span>
-
-https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
-  <div class="g-warn"><h3>不要在電腦按那條連結</h3><p>要用手機掃描，passkey 才會建立在手機。只見連結、沒有 QR code，就把瀏覽器視窗拉到最大，重新貼上 2-2 的指令，出現選單時輸入 <kbd>1</kbd>。</p></div>
-  <p>如果最後一行變回 <code>$</code>，但上面沒有 QR code，就是未完成。讀一讀它上面的中文說明，再看<a href="#fix">出了問題</a>。</p>
-  <label class="g-ok"><input type="checkbox" data-k="2"><span>看到 QR code</span></label>
+  <h3>2-6　等 5 至 10 分鐘</h3>
+  <p>不用輸入任何東西。畫面每半分鐘會寫「仍在進行」，就是正常。不要關分頁，也不要讓電腦睡眠。</p>
+  <p>完成時會看到：</p>
+  <pre class="g-term" aria-label="Cloud Shell 畫面示例">全部完成。打開網站，按「用 Google 帳戶登入」，選 <u>你的電郵</u>。金鑰和學習記錄沒有改動。
+https://heymian-dotcom.github.io/kokugo-16/#login</pre>
+  <p>如果最後一行變回 <code>$</code>，但上面沒有「全部完成」，就是未完成。讀一讀它上面的中文說明，再看<a href="#fix">出了問題</a>。</p>
+  <label class="g-ok"><input type="checkbox" data-k="2"><span>看到「全部完成」</span></label>
 </section>
 
 <section id="s3" class="g-step">
-  <h2><i>3</i>用手機建立 passkey 和密碼</h2>
-  <p>以後登入兩樣都要：Face ID 確認 passkey，再核對密碼。</p>
+  <h2><i>3</i>用 Google 帳戶登入</h2>
   <div class="g-two"><div>
-    <h3>3-1　iPhone 先檢查鑰匙圈</h3>
-    <p>「設定」→ 最上面你的名字 → iCloud →「密碼與鑰匙圈」，要是開着的。iOS 18 或以上叫「密碼」。沒有開，就建立不到 passkey。</p>
-    <h3>3-2　掃描 QR code</h3>
-    <p>用相機對準電腦上的 QR code，按彈出的連結，用 <b>Safari</b> 打開。</p>
-    <h3>3-3　設定密碼</h3>
-    <p>先把密碼寫在紙上，再輸入兩次。至少 12 個字元，用四五個不相關的<b>英文或羅馬字</b>詞連起來。不要用公司或其他網站的密碼。</p>
-    <p>iPhone 彈出「使用強密碼」時，選擇自己輸入，因為第 5 步要在電腦打這個密碼。</p>
-    <h3>3-4　按紅色按鈕</h3>
-    <p>按「建立 passkey 並完成設定」。iPhone 問是否儲存 passkey，就按「繼續」，用 Face ID 確認。</p>
-    <h3>3-5　收好那張紙</h3>
-    <p>這個密碼找不回來。萬一忘記，可以在黑色畫面重新設定，學習記錄會保留。</p>
-  </div><div class="g-pics"><figure><img src="img/guide/setup.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定擁有者，兩個密碼欄，三項要求都有剔號，下面是裝置名稱和紅色按鈕"><figcaption>三項要求都有剔號才可以繼續</figcaption></figure><figure><img src="img/guide/done.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定完成，提示現在就記低密碼"><figcaption>看到這一頁就成功了</figcaption></figure></div></div>
-  <label class="g-ok"><input type="checkbox" data-k="3"><span>看到「設定完成」，密碼已記低</span></label>
+    <ol>
+      <li>用手機的 <b>Safari</b> 或 Chrome 打開<a href="index.html#login">登入頁</a>。不要用 WhatsApp、LINE 等 app 內的瀏覽器，Google 不准在那裏登入。</li>
+      <li>按「用 Google 帳戶登入」。</li>
+      <li>在彈出的 Google 視窗，選第 2-4 步那個帳戶。</li>
+    </ol>
+    <p>視窗關上，網頁回到教室，就是成功。其他人用自己的 Google 帳戶按，只會看到「不是網站的擁有者」。</p>
+    <p>這個 Google 帳戶就是大門的鑰匙，請到 <a href="https://myaccount.google.com/security" target="_blank" rel="noopener">Google 帳戶的安全性</a>開啟兩步驗證。</p>
+  </div><div class="g-pics"><figure><img src="img/guide/signin.webp" width="585" height="1050" loading="lazy" alt="手機畫面：擁有者登入，只有一個「用 Google 帳戶登入」按鈕"><figcaption>只有一個按鈕</figcaption></figure></div></div>
+  <label class="g-ok"><input type="checkbox" data-k="3"><span>手機登入了</span></label>
 </section>
 
 <section id="s4" class="g-step">
@@ -184,11 +181,11 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
   <p>它會用真的 OpenAI 把每個功能試一次，合共約 0.3 美元。</p>
   <div class="g-two"><div>
     <ol>
-      <li>繼續用手機上剛才那個網頁。按「已記低，開始使用」，再按網頁<b>右上角</b>的「設定」（不是 iPhone 的設定），拉到最底「AI 老師」，按「自我測試」。</li>
+      <li>繼續用手機上剛才那個網頁。按網頁<b>右上角</b>的「設定」（不是 iPhone 的設定），拉到最底「AI 老師」，按「自我測試」。</li>
       <li>按「開始測試」，等兩至四分鐘。讓螢幕亮着，不要切去其他 app。</li>
       <li>「朗讀（主要）」和「朗讀（後備）」各有三句日文。逐句按「播放」，每組聽完選一次「讀得對」或「有讀錯」。</li>
       <li>拉到最底，逐項按「錄五秒」「試十秒」「試十秒」。iPhone 問可否使用咪高峰和相機，就按「允許」。<b>錄音時要講一兩句日文</b>，不出聲會當作失敗。</li>
-      <li>按「複製報告」，貼回替你寫這個網站的 Claude 對話。報告沒有金鑰、密碼，也沒有你說過的話。</li>
+      <li>按「複製報告」，貼回替你寫這個網站的 Claude 對話。報告沒有金鑰，也沒有你說過的話。</li>
     </ol>
     <p>每項旁邊有圈就是成功，有交叉就會寫明原因和怎樣處理。有一兩項失敗不影響其他功能。</p>
   </div><div class="g-pics"><figure><img src="img/guide/prefs.webp" width="585" height="1050" loading="lazy" alt="手機畫面：設定頁最底的 AI 老師一段，有登入與安全、自我測試、登出三個按鈕"><figcaption>設定頁的最底</figcaption></figure><figure><img src="img/guide/test0.webp" width="585" height="1050" loading="lazy" alt="手機畫面：AI 自我測試，紅色的開始測試按鈕和測試項目清單"><figcaption>按「開始測試」</figcaption></figure></div></div>
@@ -197,15 +194,23 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
 
 <section id="s5" class="g-step">
   <h2><i>5</i>在電腦登入</h2>
-  <ol>
-    <li>電腦打開<a href="index.html#login">登入頁</a>，輸入第 3 步的密碼，按「登入」。見到「是我本人的，合併到我的帳戶」，保留剔號。</li>
-    <li><b>Mac</b>（同一個 Apple 帳戶）：用 Touch ID 或電腦密碼確認，完成。<br><b>Windows</b>：選「使用手機或平板電腦」（或「iPhone、iPad 或 Android 裝置」），用 iPhone 掃描畫面上的 QR code。兩部都要開着藍牙。</li>
-    <li><b>只有 Windows 要做：</b>到網頁的「設定」→「登入與安全」，按「為這部裝置新增 passkey」。它會再問一次密碼，再用手機掃描一次，這是正常的。然後按「建立」，存放位置選這部電腦（Windows Hello），不要選手機。以後這部電腦不用再拿手機，遺失手機時也仍然登入得到。</li>
-  </ol>
+  <p>電腦打開<a href="index.html#login">登入頁</a>，按「用 Google 帳戶登入」，選同一個帳戶。見到「是我本人的，合併到我的帳戶」，保留剔號。手機和電腦的學習記錄會自動同步。</p>
   <label class="g-ok"><input type="checkbox" data-k="5"><span>電腦也登入了</span></label>
 </section>
 
 <section class="g-end"><h2>裝好了</h2><p>按頁面頂部的「職員室」，就是所有 AI 功能的入口。讀課文時，也會看到「聽老師讀」「讀給老師聽」和「精讀」。</p><p><a class="btn pri" href="index.html#ai">去職員室</a></p></section>
+
+<section id="google" class="g-step">
+  <h2><i>→</i>已經裝好：改用 Google 登入</h2>
+  <p>以前要 passkey 加密碼。更新後端一次，就改為按一下 Google 登入。約 10 分鐘，在電腦做。<b>OpenAI、Claude 兩條金鑰和全部學習記錄都不用動。</b></p>
+  <ol>
+    <li>打開 <a href="https://shell.cloud.google.com/?show=terminal" target="_blank" rel="noopener">Google Cloud Shell</a>，貼上<a href="#cmd">第 2-2 步的同一行指令</a>，按 <kbd>Enter</kbd>。</li>
+    <li>出現選單，輸入 <kbd>1</kbd>。</li>
+    <li>畫面顯示「只准這個 Google 帳戶登入網站」和你的電郵，正確就按 <kbd>Enter</kbd>。</li>
+    <li>等到「全部完成」，重新整理網頁，按「用 Google 帳戶登入」。</li>
+  </ol>
+  <p>已經登入的裝置不會被登出。舊的 passkey 和密碼留作後備，確認 Google 登入沒有問題之後，可以到「設定」→「登入與安全」把 passkey 全部刪除，密碼會一併清走。</p>
+</section>
 
 <section id="claude" class="g-step">
   <h2><i>＋</i>加入第二位老師 Claude（可選）</h2>
@@ -242,7 +247,7 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
   <ul class="g-list">
     <li>「輸入 y 繼續」：輸入 <kbd>y</kbd>。</li>
     <li>「已經存有 OpenAI 金鑰」：直接按 <kbd>Enter</kbd>。<b>不要在這裏貼金鑰</b>。</li>
-    <li>0 至 6 的選單，而你未做過第 3 步：輸入 <kbd>1</kbd>，就會有 QR code。</li>
+    <li>0 至 6 的選單：輸入 <kbd>1</kbd>。</li>
   </ul>
   <h3>第 2 步，黑色畫面</h3>
   <dl class="g-fix">
@@ -259,10 +264,13 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
     <dt>Google 拒絕了這一步，權限不足</dt><dd>目前的帳戶不是專案擁有者，換回擁有者的帳戶。</dd>
     <dt>斷線、關了分頁、電腦睡着了</dt><dd>重新打開 Cloud Shell，貼上同一行指令。</dd>
   </dl>
-  <h3>第 3 步，手機</h3>
+  <h3>登入</h3>
   <dl class="g-fix">
-    <dt>設定連結已經用過或過期</dt><dd>見過「設定完成」：已經成功，直接去<a href="index.html#login">登入頁</a>。未見過：在黑色畫面重新貼上指令，選單出現時輸入 <kbd>1</kbd>，就有新的 QR code。</dd>
-    <dt>這個瀏覽器用不了 passkey</dt><dd>用 Safari 打開，不要用 WhatsApp、LINE 等 app 內的瀏覽器。iPhone 要 iOS 16 或以上，而且鑰匙圈開着。</dd>
+    <dt>這個 Google 帳戶不是網站的擁有者</dt><dd>選錯了帳戶。再按一次，選另一個。想換擁有者的帳戶，在黑色畫面重新貼上指令，輸入 <kbd>3</kbd>。</dd>
+    <dt>按了沒有反應，或者說視窗被擋住</dt><dd>用 Safari 或 Chrome 打開，不要用 app 內的瀏覽器。由主畫面的圖示打開而登入不了，也改用 Safari。iPhone 可以到「設定」→「Safari」關掉「阻擋彈出式視窗」，再試。</dd>
+    <dt>Google 視窗出現 disallowed_useragent</dt><dd>在 WhatsApp、LINE、Instagram 等 app 內打開了網頁。改用 Safari 或 Chrome。</dd>
+    <dt>Google 視窗打不開，或者寫着找不到網頁</dt><dd>剛設定好要等幾分鐘。仍然不行，在黑色畫面重新貼上指令，輸入 <kbd>3</kbd> 再設定一次。</dd>
+    <dt>登入頁仍然是 passkey 和密碼</dt><dd>後端未更新，或者設定時選了 n。照<a href="#google">改用 Google 登入</a>做一次。</dd>
     <dt>連不上後端</dt><dd>剛裝好要等一分鐘。仍然不行，在黑色畫面重新貼上指令，輸入 <kbd>5</kbd> 檢查狀態。</dd>
   </dl>
   <h3>第 4 步，自我測試</h3>
@@ -270,7 +278,7 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
     <dt>只有語音課失敗</dt><dd>語音課的聲音由你的手機直接連到 OpenAI，可能受所在地限制。其他功能由東京的後端連線，不受影響。</dd>
     <dt>只有畫圖失敗</dt><dd>OpenAI 可能要求先核實身分，並且只接受支援地區簽發的證件。不核實也可以，只是沒有繪日記的插圖。</dd>
   </dl>
-  <p>畫面出現其他訊息，把那幾行字貼回替你寫這個網站的 Claude 對話。程式說的「維護者」就是指它。貼之前看一眼，<b>不要包括金鑰、設定連結和 QR code。</b></p>
+  <p>畫面出現其他訊息，把那幾行字貼回替你寫這個網站的 Claude 對話。程式說的「維護者」就是指它。貼之前看一眼，<b>不要包括金鑰。</b></p>
 </section>
 
 <section id="later">
@@ -283,11 +291,12 @@ https://heymian-dotcom.github.io/kokugo-16/#setup-……</pre>
   <div class="scroll"><table class="g-form"><tbody>
     <tr><th>1</th><td>更新後端到最新版本</td></tr>
     <tr><th>2</th><td>換一條 OpenAI 金鑰。每月硬上限要在新金鑰上重新設定；換好後，到 OpenAI 刪除舊的</td></tr>
-    <tr><th>3</th><td>忘記密碼或遺失手機：重新設定登入，學習記錄保留</td></tr>
+    <tr><th>3</th><td>設定 Google 登入，或者換另一個 Google 帳戶</td></tr>
     <tr><th>4</th><td>更改每月費用上限（預設 200 美元）</td></tr>
     <tr><th>5</th><td>檢查狀態</td></tr>
     <tr><th>6</th><td>加入或更換 <a href="#claude">Claude 金鑰</a>，同時更新後端</td></tr>
   </tbody></table></div>
+  <p><b>遺失手機：</b>在另一部裝置登入，到「設定」→「登入與安全」按「登出所有裝置」。</p>
   <p><b>懷疑金鑰外洩：</b>先到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">API keys</a> 按垃圾桶刪除它，AI 會即時停用。然後照 1-5 建立新的，再用選項 2 換上。</p>
 </section>
 

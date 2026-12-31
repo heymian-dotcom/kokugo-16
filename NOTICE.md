@@ -14,6 +14,7 @@
 | 課文的自動注音 | UniDic，© The UniDic Consortium | BSD，見 `licenses/UniDic.txt` |
 | 韓國漢字音 | libhangul 漢字表，© Choe Hwanjin | BSD，見 `licenses/libhangul-hanja.txt` |
 | 粵拼 | to-jyutping，© Cantonese Computational Linguistics Infrastructure Development Workgroup | BSD，見 `licenses/to-jyutping.txt` |
+| `js/firebase-auth.js` Google 登入 | Firebase JS SDK 13.5.1，© Google LLC，由 `tools/firebase-auth.js` 打包 | Apache-2.0，見 `licenses/firebase-Apache-2.0.txt` |
 | `data/t2s.json` 繁簡對照 | OpenCC，經 opencc-js | Apache-2.0，見 `licenses/OpenCC-Apache-2.0.txt` 和 `licenses/opencc-js.txt` |
 
 The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database.
