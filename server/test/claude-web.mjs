@@ -16,7 +16,7 @@ const PARTS = {
     seen.length = 0; await say('もう少し詳しく'); const c = JSON.stringify(seen.find(b => b.claude).input), g = JSON.stringify(seen.find(b => !b.claude).input); ok('追問時分得清哪句是對方說的', c.includes('另一位老師 GPT 的回答') && !c.includes('另一位老師 Claude') && g.includes('另一位老師 Claude 的回答'), [c, g]); ok('仍然是同一份記錄', (await L.docs('ai/talk-')).length === 1);
     seen.length = 0; await say('壞'); let t = await L.text(p); ok('一位失敗，另一位的回答照留，並說明原因', /Claude 這次未能回答/.test(t) && /餘額用完/.test(t) && (await who()).length === 5, t.slice(-600)); ok('沒有暗中用 GPT 代替 Claude', seen.filter(b => !b.claude).length === 1);
     await p.click('[data-act=ask-who][data-arg=claude]'); seen.length = 0; await say('Claude だけに'); ok('只問 Claude', seen.length === 1 && seen[0].claude && (await who()).at(-1) === 'Claude');
-    await p.reload(); await L.go(p, 'u-h1-rashomon--class', '#ask'); ok('記住選擇', await until(async () => await p.locator('[data-act=ask-who][data-arg=claude][aria-pressed=true]').count() === 1)); await p.click('[data-act=ask-who][data-arg=gpt]'); await say('GPT だけに'); ok('只問 GPT', await until(async () => (await p.locator('#chat > .cl').count()) >= 1));
+    await p.reload(); await p.waitForSelector('#ask'); ok('記住選擇', await until(async () => await p.locator('[data-act=ask-who][data-arg=claude][aria-pressed=true]').count() === 1)); await p.click('[data-act=ask-who][data-arg=gpt]'); await say('GPT だけに'); ok('只問 GPT', await until(async () => (await p.locator('#chat > .cl').count()) >= 1));
     await L.go(p, 'seidoku', 'h1'); await p.click('#main a[href^="#seidoku-c-"] >> nth=0'); await p.waitForSelector('.chat'); ok('翻看記錄也看到是誰', (await L.text(p, '.chat')).includes('Claude') || await p.locator('.chat .cl').count() > 0); await L.end();
   },
   async taidan(L) {

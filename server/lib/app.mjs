@@ -27,15 +27,17 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
 
   // 公開的端點；其餘全部要登入。陌生人的請求在這裏做的事，不可以比回覆「太頻密」更費力
   const open = {
-    'GET /v1/status': async () => ({ ok: true, ready: await auth.ready(), version: cfg.version }),
+    'GET /v1/status': async () => ({ ok: true, ...await auth.ready(), version: cfg.version }),
     'POST /v1/setup/options': async c => auth.setupOptions(await c.json()),
     'POST /v1/setup/finish': async c => auth.setupFinish(await c.json()),
     'POST /v1/login/options': async () => auth.loginOptions(),
     'POST /v1/login/finish': async c => auth.loginFinish(await c.json()),
+    'POST /v1/google/login': async c => auth.googleLogin(await c.json()),
   };
   const mine = {
     'POST /v1/reauth/options': async c => { await c.json(); return auth.reauthOptions(c.me); },
     'POST /v1/reauth/finish': async c => auth.reauthFinish(c.me, await c.json()),
+    'POST /v1/google/reauth': async c => auth.googleReauth(c.me, await c.json()),
     'POST /v1/logout': async c => auth.logout(c.me, (await c.json()).all === true),
     'GET /v1/me': async c => ({ ...await auth.who(c.me), usage: await usage(), media: !!media }),
     'POST /v1/passkeys/options': async c => { await c.json(); return auth.passkeyOptions(c.me); },

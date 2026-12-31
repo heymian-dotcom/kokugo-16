@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-const OPENAI = 'https://api.openai.com', ANTHROPIC = 'https://api.anthropic.com';
+const OPENAI = 'https://api.openai.com', ANTHROPIC = 'https://api.anthropic.com', CERTS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 /** 由環境變數讀設定。缺了登入必需的東西就不啟動，免得帶着半套保護上線 */
 export function loadConfig(env = process.env) {
@@ -21,12 +21,23 @@ export function loadConfig(env = process.env) {
   const base2 = (env.ANTHROPIC_BASE || ANTHROPIC).replace(/\/+$/, ''); if (base2 !== ANTHROPIC && !dir) throw new Error('ANTHROPIC_BASE is only allowed with STORE=file:');
   const hash = (env.SETUP_HASH || '').trim().toLowerCase();
   if (hash && !/^[0-9a-f]{64}$/.test(hash)) throw new Error('SETUP_HASH must be a SHA-256 in hex');
+  const certs = env.GOOGLE_CERTS || CERTS; if (certs !== CERTS && !dir) throw new Error('GOOGLE_CERTS is only allowed with STORE=file:');
   return {
     key: (env.OPENAI_API_KEY || '').trim(), secret, origin, rpId, dir,
     firestore: env.FIRESTORE_DB || '(default)', bucket: (env.BUCKET || '').trim(), openai: base,
     claudeKey: (env.ANTHROPIC_API_KEY || '').trim(), anthropic: base2, // 可以沒有；沒有就只用 OpenAI
+    google: google(env), certs,
     setupHash: hash, setupUntil: num('SETUP_UNTIL') * 1000, limitUsd: num('LIMIT_USD'), limitAt: num('LIMIT_AT') * 1000,
     port: num('PORT') || 8080, version: VERSION,
     proxied: !!env.K_SERVICE, // 在 Cloud Run 上，X-Forwarded-For 最後一項由 Google 加上，可以相信
   };
+}
+
+/** Google 登入。四項要齊才開；只有一部分就不啟動，免得以為開了。apiKey 是 Firebase 網頁設定，本來就是公開的，不是秘密 */
+function google(env) {
+  const [email, project, apiKey, authDomain] = ['OWNER_EMAIL', 'FIREBASE_PROJECT', 'FIREBASE_KEY', 'FIREBASE_DOMAIN'].map(k => (env[k] || '').trim());
+  if (!email && !project && !apiKey && !authDomain) return null;
+  if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) throw new Error('OWNER_EMAIL is missing or malformed');
+  if (!/^[a-z][a-z0-9-]{4,29}$/.test(project) || !/^[\w-]{20,100}$/.test(apiKey) || !/^[a-z0-9-]+\.(firebaseapp\.com|web\.app)$/.test(authDomain)) throw new Error('the FIREBASE_ settings are missing or malformed');
+  return { email: email.toLowerCase(), project, web: { apiKey, authDomain, projectId: project } };
 }

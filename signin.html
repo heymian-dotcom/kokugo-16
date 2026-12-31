@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<title>擁有者登入｜國語十六年</title>
+<!-- 登入獨立成一頁：Google 的元件要放寬 CSP，不放進 index.html，課文和 AI 內容那一頁就照樣只准執行自己的程式 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com; frame-src https://*.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://kokugo-ai-280226917634.asia-northeast1.run.app; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f4a3d">
+<link rel="icon" href="img/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/ai.css">
+</head>
+<body>
+<claude-header class="bar"><a class="brand" href="index.html">國語十六年</a></claude-header>
+<main id="main" tabindex="-1"><div class="band"><div class="in auth"><h1>擁有者登入</h1><p id="boot" class="think" style="margin-top:14px">正在連接後端</p></div></div></main>
+<script src="js/boot.js"></script>
+<script type="module" src="js/signin.js"></script>
+</body>
+</html>

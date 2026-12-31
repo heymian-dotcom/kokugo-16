@@ -115,3 +115,4 @@ body.in-class{padding-bottom:0}body.in-class .toast{bottom:calc(150px + env(safe
 .reading .docked .folio.focused{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
 .reading .docked .type-panel{bottom:calc(162px + env(safe-area-inset-bottom));max-height:calc(100% - 170px - env(safe-area-inset-bottom))}
 @media(max-height:500px){.reading .docked .folio-foot{display:none}}
+.google{display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600}.google:disabled{opacity:.6}

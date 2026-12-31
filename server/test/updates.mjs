@@ -10,7 +10,7 @@ try {
   const origin = 'https://kokugo-test.github.io', root = resolve(L.HERE,'..') + sep;
   const p = await L.b.newPage({ viewport:{ width:390,height:844 }, isMobile:true, hasTouch:true });
   p.setDefaultTimeout(12000);
-  let stamp = Date.UTC(2026,4,3,1,2,59), version='1.2.1', offline=false, broken=false, calls=0, health=0;
+  let stamp = Date.UTC(2026,4,3,1,2,59), version='1.3.0', offline=false, broken=false, calls=0, health=0;
   p.on('pageerror',e=>L.errs.push(e.message));
   await p.route('**/*',async r=>{
     const req=r.request(), u=new URL(req.url());
@@ -40,7 +40,7 @@ try {
   await p.goto(origin+'/kokugo-16/#room');
   await p.locator('#room-version a').click();
   await wait('已是最新版本');
-  ok('教室和設定顯示這次發佈的版本', (await release.innerText()).includes('v1.2.1 · 20260503.090259'));
+  ok('教室和設定顯示這次發佈的版本', (await release.innerText()).includes('v1.3.0 · 20260503.090259'));
   ok('訪客不會自動連後端',!calls);
   await p.fill('#name','青空'); await p.locator('#name').blur();
   await L.store(p,"s=>s.saveItem('prog','t-ao211',{part:0,x:0.31,bookmarks:{0:{token:75}}})");
@@ -82,7 +82,7 @@ try {
   ok('語意版本用數字比較', (await release.innerText()).includes('v1.10.0'));
   const owner=await L.device();
   await L.setup(owner);
-  await owner.route('**/server/package.json?*',r=>r.fulfill({json:{version:'1.1.0'}}));
+  await owner.route('**/server/package.json?*',r=>r.fulfill({json:{version:'1.2.0'}}));
   await L.go(owner,'prefs','#release');
   await owner.click('[data-act=check-update]');
   ok('登入後核對媒體設定和雙師模型清單',await L.until(async()=>{

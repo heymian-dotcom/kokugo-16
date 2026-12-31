@@ -67,7 +67,7 @@ function serverView() {
     <div class="row sp"><b>AI 後端${v ? '　v'+v : ''}</b>
     ${busy ? html`<span class="think">檢查中</span>` : badge(error ? '未能連線' : ready ? '連線正常' : '未設定擁有者',error || !ready)}</div>
     ${busy ? '' : error ? html`<p class="note">未能取得後端狀態，請稍後重試。仍可使用課文和裝置朗讀。</p>` : html`
-      <p class="note">${old ? '可更新至 v'+target+'。' : !target ? '暫時查不到後端最新版本。' : compare(target,v)===0 ? '已是最新版本。' : '目前版本比網站列出的更新。'}${compare(v,'1.1.0')<0 ? '此版本未支援 Claude。' : ''}</p>
+      <p class="note">${old ? '可更新至 v'+target+'。' : !target ? '暫時查不到後端最新版本。' : compare(target,v)===0 ? '已是最新版本。' : '目前版本比網站列出的更新。'}${compare(v,'1.1.0')<0 ? '此版本未支援 Claude。' : ''}${compare(v,'1.2.0')<0 ? html`更新後可以<a href="guide.html#google">改用 Google 帳戶登入</a>。` : ''}</p>
       ${details && cloud.in ? html`<p class="note">${details}</p>` : ''}
       ${old ? html`<details><summary>如何更新後端</summary>
        <p>網站擁有者可用 Google Cloud 帳戶開啟 Cloud Shell，貼上以下指令更新後端。現有金鑰、登入和學習記錄會保留。</p>
