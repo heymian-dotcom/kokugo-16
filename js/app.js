@@ -71,7 +71,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet'
 addEventListener('hashchange', route);
 // 存檔狀態。其他裝置的設定和記錄隨時會到：登入頁不重畫，免得打到一半的密碼不見了；延遲重畫只限當時那一頁
 const SYNC = { busy: '儲存中', retry: '稍後再存', local: '只存在這部裝置', wait: '', ok: '' };
-onChange(k => { $('#sync').textContent = SYNC[store.sync] ?? ''; $('#sync').title = store.why; if (k === 'prefs') { zhMode(); if (view && !Object.values(ownerViews).includes(view)) paint(); } if (k === 'data' && view && [room, years, report, words].includes(view) && !main.contains(document.activeElement?.closest?.('input,textarea'))) { const v = view; clearTimeout(route.t); route.t = setTimeout(() => v.draw(), 300); } });
+/** 導覽最後一格：平時是讀過甚麼（足跡），打開習題之後是成績 */
+const navName = () => { const e = $('[data-nav=report] span'), t = store.prefs.drill ? '成績' : '足跡'; if (e.textContent !== t) e.textContent = t; };
+onChange(k => { $('#sync').textContent = SYNC[store.sync] ?? ''; $('#sync').title = store.why; if (k === 'prefs') { zhMode(); navName(); if (view && !Object.values(ownerViews).includes(view)) paint(); } if (k === 'data' && view && [room, years, report, words].includes(view) && !main.contains(document.activeElement?.closest?.('input,textarea'))) { const v = view; clearTimeout(route.t); route.t = setTimeout(() => v.draw(), 300); } });
 // 繁簡轉換：只換中文介面，日文（lang="ja"）不動
 let map = null; const orig = new WeakMap();
 const skip = n => n.parentElement?.closest('[lang=ja],[lang=ko],[lang=en],script,style,textarea');
@@ -84,7 +86,7 @@ async function zhMode() { const want = store.prefs.zh; if (want === mode) return
 const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : cloudUse(n).catch(() => null);
 const plug = () => { connect(use); initVoice(use).catch(() => {}); initAI(use).catch(() => {}); initMic(use).catch(() => {}); };
 const start = async d => {
-  if (d?.live) Object.assign(live, d.live); loadLocal(); restoreUpdate(); zhMode();
+  if (d?.live) Object.assign(live, d.live); loadLocal(); restoreUpdate(); zhMode(); navName();
   try { await openBook(); } catch { $('#boot').textContent = '教科書載入不到，檢查網絡後重新整理。'; return; }
   if (cloud.in) dress(); await route(); startUpdates();
   plug(); onCloud(() => { // 登入或登出：不用重新整理，換一批能力，本機記錄照留

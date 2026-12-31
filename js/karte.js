@@ -74,7 +74,7 @@ function finished(p, i, w = W) {
 // —— 今日老師建議 ——
 /** → {t 做甚麼, why 為甚麼, go 頁面, label 按鈕} 或 null。只看已有的記錄，不會呼叫 AI。給教室首頁和職員室用 */
 export async function todayAdvice() {
-  if (!cloud.in || waiting()) return null; works = await listWork(); const D = await due('all').catch(() => null), n = D?.old.length || 0, open = works.find(x => x.type === 'drill' && !x.data.done && Object.keys(x.data.a || {}).length), w = works.find(x => x.type === 'shoken'), fresh = w && w.at > Date.now() - 9 * 86400000, S = await karteStats(28), today = x => dayOf(x.at) === dayOf();
+  if (!cloud.in || waiting()) return null; if (!store.prefs.drill) return readNext(); works = await listWork(); const D = await due('all').catch(() => null), n = D?.old.length || 0, open = works.find(x => x.type === 'drill' && !x.data.done && Object.keys(x.data.a || {}).length), w = works.find(x => x.type === 'shoken'), fresh = w && w.at > Date.now() - 9 * 86400000, S = await karteStats(28), today = x => dayOf(x.at) === dayOf();
   if (n >= 30) return { t: `先溫習到期的 ${n} 張`, why: '到期的詞拖得愈久，要重新記的愈多。做完十張再決定要不要繼續。', go: 'review', label: '開始溫習' };
   if (open) return { t: `做完上次的補習，還有 ${open.data.items.length - Object.keys(open.data.a).length} 題`, why: '題目由你的病歷選出來，趁還記得做完。', go: 'drill-open-' + open.id, label: '繼續做' };
   if (fresh) { const i = w.data.plan.findIndex((p, i) => exists(p.go) && !finished(p, i, w)); if (i >= 0) { const p = w.data.plan[i]; return { t: p.what, why: p.why, go: p.go, label: `去做（約 ${p.min} 分鐘）`, plan: [i + 1, w.data.plan.length] }; } }
@@ -82,6 +82,11 @@ export async function todayAdvice() {
   const k = S.find(x => x.bad >= 3 && DRILL[x.k]); if (k && !works.some(x => x.type === 'drill' && x.data.done && today(x))) return { t: `練「${k.k}」：補習十題`, why: `近四週錯了 ${k.bad} 次${k.last?.what ? `，最近一次是：${k.last.what}` : ''}。`, go: 'drill-' + DRILL[k.k], label: '去補習班' };
   if (n) return { t: `溫習到期的 ${n} 張`, why: '每日清掉到期的，新詞才記得牢。', go: 'review', label: '開始溫習' };
   const y = store.prefs.year, u = unitsOf(y).find(u => prog(u.id).on && !isDone(u.id)) || unitsOf(y).find(u => !isDone(u.id)); return u ? { t: `上「${u.title}」`, why: prog(u.id).on ? '這一課上到一半，未做測驗。' : `${book.year[y].name}的下一課。`, go: 'u-' + u.id, label: '去上課' } : null;
+}
+/** 習題收起時：接着讀到一半的，否則是這一年下一篇未讀的課文 */
+function readNext() {
+  const t = book.texts.filter(t => { const p = store.prog['t-' + t.id]; return p && (p.x > 0 || p.part > 0) && !p.read?.[t.parts.length - 1]; }).sort((a, b) => store.prog['t-' + b.id].u - store.prog['t-' + a.id].u)[0]; if (t) return { t: `接着讀「${t.title}」`, why: t.parts.length > 1 ? `上次讀到第 ${(store.prog['t-' + t.id].part || 0) + 1} 節，共 ${t.parts.length} 節。` : `上次讀了 ${Math.round(100 * (store.prog['t-' + t.id].x || 0))}%。`, go: 't-' + t.id, label: '繼續讀' };
+  const y = store.prefs.year, u = unitsOf(y).find(u => ['full', 'koten', 'guide'].includes(u.mode) && !isDone(u.id)); return u ? { t: `讀「${u.title}」`, why: `${book.year[y].name}的下一篇。`, go: 'u-' + u.id, label: '開始讀' } : null;
 }
 /** 建議的一段；沒有就是空白。給首頁用時外面自己包 */
 export const adviceView = a => !a ? '' : html`<div class="osusume"><p class="note" style="margin:0">今日老師建議${a.plan ? `　這星期計劃的第 ${a.plan[0]} 件，共 ${a.plan[1]} 件` : ''}</p><p class="big1">${a.t}</p><p class="dim">${a.why}</p><a class="btn pri" href="#${a.go}">${a.label}</a></div>`;

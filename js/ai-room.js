@@ -19,7 +19,7 @@ let advice = null, works = [], more = 10, unit = null, usage = null;
 const redraw = () => page.draw?.(), last = (...t) => { const x = works.find(w => t.includes(w.type)); return x ? ago(x.at) : ''; };
 function groups() {
   const u = unit, full = u.mode === 'full' || u.mode === 'koten', at = full ? '-' + u.id : '', now = html`<span lang="ja">「${u.title}」</span>`;
-  return [
+  const L = [
     ['授業', [['live-' + u.id, '即時語音課', html`開聲上${now}，或者口試、和同學討論、閒談`, last('live')], ['seminar' + (u.y[0] === 'u' ? '-' + u.id : ''), 'ゼミ', '發表自己的讀法，答兩個同學和教授的質疑', last('seminar')]]],
     ['読む', [['seidoku', '精讀與提問', '一句拆五層，或者追問到明白為止', last('read', 'talk')], ['taidan' + (u.text && book.text[u.text] ? '-' + u.text : ''), '対談', 'GPT 和 Claude 讀同一篇，各有讀法，互相反駁，由你判斷', last('taidan')], ['photo', '影相', '影書頁、告示變成可以查字的課文；影手寫的字給老師批改', last('photo')]]],
     ['書く', [['marking', '批改', '作文改到合格為止，考卷和記述題的講評', last('mark', 'pen', 'essay', 'exam')], ['enikki', '繪日記', '寫一段，老師配一幅圖，再寫得具體一點', last('enikki')]]],
@@ -28,7 +28,11 @@ function groups() {
     ['練習', [['drill', '補習班', '按病歷出十題，句子取自真實作品', last('drill')]]],
     ['面談', [['karte', '學習病歷', '近況、每週所見和下星期的五件事', last('shoken')]]],
   ];
+  if (store.prefs.drill) return [L, []];
+  const by = Object.fromEntries(L); // 以閱讀為主：讀和聽放在最前，練習和批改收在下面
+  return [[['読む', by['読む']], ['聞く', [...by['聞く']].reverse()], ['話す', [['live-' + u.id, '和老師傾這一課', html`開聲談${now}，或者和同學討論`, last('live')]]]], [['授業', by['授業'].slice(1)], ['書く', by['書く']], ['音読', by['話す']], ['練習', by['練習']], ['面談', by['面談']]]];
 }
+const list = G => html`<div class="months shoku">${G.map(([g, L]) => html`<b lang="ja">${g}</b><div class="stage">${L.map(([h, t, d, w]) => html`<a class="unit" href="#${h}"><span class="t">${t}</span><span class="a">${d}</span><span class="st">${w}</span></a>`)}</div>`)}</div>`;
 const money = () => html`${usage ? html`本月約用了 <b>US$${usage.usd.toFixed(2)}</b>，上限 US$${usage.cap}。` : ''}<a href="#security">看用量明細和登入安全</a>`;
 const page = {
   async enter() {
@@ -36,9 +40,9 @@ const page = {
     api('/v1/usage', { wait: 20000 }).then(v => { usage = v; put($('#ai-usd'), money()); }).catch(() => {});
   },
   render() {
-    const a = advice, n = unsentDocs();
+    const a = advice, n = unsentDocs(), [G, more2] = groups();
     return html`<section class="kb band sk"><div class="in"><p class="date2" lang="ja">${jaDate()}　職員室</p>${a ? html`<h1>${a.t}</h1><p>${a.why}</p><div class="cta"><a class="btn" href="#${a.go}">${a.label}</a>${a.plan ? html`<a class="btn q" href="#karte">這星期的五件事</a>` : ''}</div>` : html`<h1>${store.sync === 'wait' ? '正在取回你的記錄' : '今日沒有要趕的事'}</h1><p>挑一樣喜歡的做。</p>`}</div></section>
-    <div class="band"><div class="in"><div class="months shoku">${groups().map(([g, L]) => html`<b lang="ja">${g}</b><div class="stage">${L.map(([h, t, d, w]) => html`<a class="unit" href="#${h}"><span class="t">${t}</span><span class="a">${d}</span><span class="st">${w}</span></a>`)}</div>`)}</div>
+    <div class="band"><div class="in">${list(G)}${more2.length ? html`<details style="margin-top:22px"><summary>練習、批改和口試</summary>${list(more2)}</details>` : ''}
       <h2 style="margin-top:36px">最近的產物</h2>${works.length ? html`<ul class="rows lk">${works.slice(0, more).map(w => html`<li><a class="grow" href="#${WORK[w.type][1](w.id)}"><span class="tag">${WORK[w.type][0]}</span> ${w.title || '（沒有題目）'}<span class="note">${ago(w.at)}</span></a>${delBtn('ai.del', w.path)}</li>`)}</ul>${works.length > more ? html`<button data-act="ai.more">再看 ${Math.min(20, works.length - more)} 份</button>` : ''}` : html`<p>還未有。批改、上課、朗讀的結果都會存在這裏，可以重看和刪除。</p>`}${n ? html`<p class="note">有 ${n} 份未送到後端，連上網絡後會自動補交。</p>` : ''}
       <h2 style="margin-top:36px">用量</h2><p id="ai-usd">${money()}</p><p class="note">老師是 AI，會有說錯的時候。引文和讀音由程式核對；其餘覺得不對，叫它再查。功能有問題就<a href="#aitest">逐項測試</a>。</p></div></div>`;
   },

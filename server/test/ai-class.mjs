@@ -42,7 +42,7 @@ const PARTS = {
       await wait(120); await p.click('[data-act="drill.next"]'); await wait(60); }
     ok('成績頁', await until(async () => (await L.text(p, 'h1')).includes(`${total - wrong}／${total}`)), await L.text(p, 'h1')); await L.shot(p, 'drill-done'); await wait(600);
     const notes = await L.run(p, 'karte-core', `m=>m.karteNotes()`); ok('錯題寫回病歷', notes.filter(x => x.kind === 'drill' && !x.ok).length === wrong, notes.filter(x => x.kind === 'drill'));
-    const box = await L.doc('ai/drillbox'), own = await L.run(p, 'store', `m=>Object.values(m.store.own).map(x=>x.w)`); ok('文法錯題留起再考，錯的詞入生詞簿', (box ? Object.keys(box.items).length : 0) + own.length - 2 >= 1, [box, own]);
+    let box, own; ok('文法錯題留起再考，錯的詞入生詞簿', await until(async () => { box = await L.doc('ai/drillbox'); own = await L.run(p, 'store', `m=>Object.values(m.store.own).map(x=>x.w)`); return (box ? Object.keys(box.items).length : 0) + own.length - 2 >= 1; }), [box, own]);
     d = await D(); ok('做完的一份標記完成並存檔', d.done && Object.keys(d.a).length === total); await p.click('[data-act="drill.home"]'); await p.waitForSelector('.rows'); ok('可以重看', await until(async () => (await L.text(p)).includes('題對'))); await L.shot(p, 'drill-home'); await p.click('.rows a'); await p.waitForSelector('[data-act="drill.see"]'); ok('打開舊的一份', (await L.text(p)).includes('題對'));
     // 中途取消、出錯
     await L.go(p, 'drill', '.pick'); await c.unroute(new RegExp(`:${L.API}/v1/respond`)); await brain(L, c, () => ({ __error: 'upstream_quota' })); await p.click('[data-act="drill.begin"]'); ok('額度用完有說明', await until(async () => (await L.text(p, '[role=alert]')).includes('OpenAI'), 15000), await L.text(p));

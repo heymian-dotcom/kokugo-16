@@ -2,7 +2,7 @@ import { $, $$, html, raw, esc, put, toast } from './dom.js';
 import { store, setPrefs } from './store.js';
 import { gradeOf } from './dict.js';
 import { toHira, hasKanji, SEG, CHUNK, ENDS, plainOf } from './jp.js';
-import { openWord } from './sheet.js';
+import { openWord, openNote } from './sheet.js';
 import { say, hush, speaking, onVoice, voiceInfo, voices } from './voice.js';
 import { fontSize, folioActs } from './folio.js';
 import { linesOf, ownOf, yomiReady } from './yomi.js';
@@ -20,7 +20,7 @@ export function rb(m, g = 0) {
 export const furiClass = (f = store.prefs.furi) => ({ all: '', grade: 'fg', author: 'fo', none: 'nof' })[f] ?? 'fg';
 export const FURI = [['all', '全部注音'], ['grade', '只注未學的字'], ['author', '原文注音'], ['none', '不注音']];
 export const kyo = g => g <= 6 ? 'kyo' : '';
-let now = null; // 正在顯示的課文 {id, part, data, words:Set, title, g, y}
+let now = null; // 正在顯示的課文 {id, part, data, words:Set, title, g, y, asks}
 /** 給精讀、朗讀老師：讀自己的書（貼文、影相）時，畫面上的是哪一篇 */
 export const shown = () => $('#txt') && now;
 
@@ -28,20 +28,28 @@ export function toolbar(id, extra = '') {
   const p = store.prefs; return html`<div class="tool"><button data-act="vert" aria-pressed="${!!p.vert}">${p.vert ? '改為橫排' : '改為直排'}</button>
   <label class="sr" for="furi">注音</label><select id="furi" data-change="furi">${FURI.map(([v, n]) => html`<option value="${v}" ${raw(p.furi === v ? 'selected' : '')}>${n}</option>`)}</select>
   <button data-act="size" data-arg="-1" aria-label="縮小文字">字－</button><button data-act="size" data-arg="1" aria-label="放大文字">字＋</button>
-  ${cloud.in ? html`<button data-act="narrate.page" id="aloud">聽老師讀</button><button data-act="coach.here">讀給老師聽</button><button data-act="seidoku.here">精讀</button>` : html`<button data-act="read-aloud" id="aloud">${speaking() === 'txt' ? '停止朗讀' : '朗讀'}</button><button class="mic" data-act="recite">朗讀給老師聽</button>`}${extra}</div>`;
+  ${cloud.in ? html`<button data-act="narrate.page" id="aloud">聽老師讀</button>${p.drill ? html`<button data-act="coach.here">讀給老師聽</button>` : ''}<button data-act="seidoku.here">精讀</button>` : html`<button data-act="read-aloud" id="aloud">${speaking() === 'txt' ? '停止朗讀' : '朗讀'}</button>${p.drill ? html`<button class="mic" data-act="recite">朗讀給老師聽</button>` : ''}`}${extra}</div>`;
 }
 export const fs = fontSize;
-/** 課文 HTML。d 是 texts/*.json 的內容；words 是本課語句，會加紅線 */
-export function body(d, { id, part = 0, title = '', g = 7, y = 'j1', words = [] }) {
-  const W = new Map(words.map(w => [w.w, w])); now = { id, part, data: d, W, title, g, y }; let line = 0;
+const bareTok = t => plainOf(typeof t === 'string' ? t : t[0]).replace(/[\s　]/g, '');
+/** 老師的發問在這一節的哪一句之後：Map(句 → [發問])。句的數法和下面 body 的 data-l 一樣；at 是句裏獨一無二的幾個字（raw/ask.json） */
+export function asksIn(d, qs) {
+  const at = qs.filter(q => q.at), M = new Map(); if (!at.length) return M; const by = []; let n = 0;
+  for (const p of d.p) { if (!p || p[0] === 't' || p[0] === 'i') continue; for (const t of p[2]) if (typeof t === 'string') for (const c of t.match(CHUNK) || [t]) { by[n] = (by[n] || '') + bareTok(c); if (ENDS.test(c)) n++; } else by[n] = (by[n] || '') + bareTok(t); n++; }
+  for (const q of at) { const i = by.findIndex(s => s?.includes(q.at)); if (i >= 0) M.set(i, [...(M.get(i) || []), q]); } return M;
+}
+/** 課文 HTML。d 是 texts/*.json 的內容；words 是本課語句，會加紅線；asks 是這一課老師的發問，在問的那一句後面放一個記號 */
+export function body(d, { id, part = 0, title = '', g = 7, y = 'j1', words = [], asks = [] }) {
+  const W = new Map(words.map(w => [w.w, w])), A = asksIn(d, store.prefs.asks ? asks : []); now = { id, part, data: d, W, title, g, y, asks }; let line = 0;
+  const mark = n => A.has(n) ? `<button class="hatsu" data-act="ask-here" data-arg="${A.get(n).map(q => asks.indexOf(q)).join()}" aria-label="老師在這裏的提問"></button>` : '';
   const out = d.p.map((p, pi) => {
     if (!p) return '<p>&nbsp;</p>'; let s = '';
     if (p[0] === 't') return `<div class="fig"><table><thead><tr>${p[3].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${p[4].map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     if (p[0] === 'i') return `<div class="fig"><img src="${esc(p[3])}" alt="${esc(p[4])}"></div>`;
     p[2].forEach((t, ti) => {
-      if (typeof t === 'string') { for (const c of (t.match(CHUNK) || [t])) { s += `<span class="s" data-l="${line}">${rb(c, g)}</span>`; if (ENDS.test(c)) line++; } }
+      if (typeof t === 'string') { for (const c of (t.match(CHUNK) || [t])) { s += `<span class="s" data-l="${line}">${rb(c, g)}</span>`; if (ENDS.test(c)) s += mark(line++); } }
       else { const v = d.v[t[1]], hot = v && (W.has(v[0]) || W.has(plainOf(t[0]))); s += `<span class="t${hot ? ' w' : ''}" data-l="${line}" data-p="${pi}" data-t="${ti}">${rb(t[0], g)}</span>`; }
-    }); line++;
+    }); s += mark(line++);
     return `<p class="${p[0] === 'h' ? 'h' : ''}" ${p[1] ? `style="padding-inline-start:${Math.min(p[1], 6)}em"` : ''}>${s}</p>`;
   }).join('');
   return html`<div id="txt" class="txt ${store.prefs.vert ? 'v' : 'h'} ${kyo(g)} ${furiClass()} ${store.prefs.words ? 'gw' : ''}" style="${fs()}" lang="ja" tabindex="0" aria-label="課文">${raw(out)}</div>`;
@@ -142,8 +150,11 @@ onVoice(e => {
   parts[0]?.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
 });
 export function detachTrack() { if (track) closeTrack(); }
+/** 一條發問：老師問甚麼、學生怎樣答、老師想帶出甚麼。open：答案先打開 */
+export const askHtml = (q, g, open) => { const a = html`<p lang="ja" class="${kyo(g)}">${q.a}</p>`; return html`<p class="qq ${kyo(g)}" lang="ja">${q.q}</p><p class="dim">${q.z}</p>${open ? html`<div class="ans"><p class="note">學生的答法</p>${a}<p class="note">老師想帶出甚麼</p><p>${q.e}</p></div>` : html`<details><summary>看學生的答法</summary>${a}<p class="note">老師想帶出甚麼</p><p>${q.e}</p></details>`}`; };
 export const readerActs = {
-  ...folioActs, vert: () => setPrefs({ vert: !store.prefs.vert }), 'read-aloud': aloud,
+  ...folioActs, 'ask-here': a => { const L = a.split(',').map(i => now?.asks[+i]).filter(Boolean); if (L.length) openNote('老師在這裏會問', html`${L.map(q => html`<div class="hatsu-q">${askHtml(q, now.g)}</div>`)}`); },
+  asks: () => setPrefs({ asks: !store.prefs.asks }), vert: () => setPrefs({ vert: !store.prefs.vert }), 'read-aloud': aloud,
   'sound-play':aloud, 'sound-close':closeTrack, 'sound-step':readAt,
   'sound-echo':() => { track.echo = !track.echo; controls(); toast(track.echo ? '每句讀完會留時間讓你跟讀' : '連續朗讀'); },
 };

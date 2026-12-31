@@ -22,14 +22,17 @@ def run(texts=None):
                 for p in d['p'] if p for t in p[2])
         texts.append(dict(r, g=grades[r['unit']], n=n, parts=[['',n]], supplement=True))
     assert {u['id'] for u in UNITS if u['mode']=='guide'} <= {t['unit'] for t in readings}
-    idx=[]; miss=[]
+    idx=[]; miss=[]; ask=json.load(open(R+'/raw/ask.json',encoding='utf-8')) # 発問 → 本文のどこで問うか
     for y,name,g in Y:
         L=[]
         for u in UNITS:
             if u['y']!=y: continue
             p=f"{R}/raw/units/{u['id']}.json"
             if not os.path.exists(p): miss.append(u['id']); continue
-            o=json.load(open(p,encoding='utf-8')); L.append(o); idx.append({**u,'meate':o['meate']['ja'],'hours':o['hours'],'lead':o['lead'],'nw':len(o.get('words',[])),'nt':len(o.get('test',[]))})
+            o=json.load(open(p,encoding='utf-8'))
+            for q,at in zip(o.get('qs',[]),ask.get(u['id'],[]),strict=u['id'] in ask):
+                if at: q['at']=at
+            L.append(o); idx.append({**u,'meate':o['meate']['ja'],'hours':o['hours'],'lead':o['lead'],'nw':len(o.get('words',[])),'nt':len(o.get('test',[]))})
         dump(f'u-{y}.json',L,True)
     order={u['id']:i for i,u in enumerate(UNITS)}
     years=[json.load(open(p,encoding='utf-8')) for p in sorted(glob.glob(R+'/raw/years/*.json'))]; yo={y:i for i,(y,_,_) in enumerate(Y)}; years.sort(key=lambda o:yo[o['id']]); dump('years.json',years,True)

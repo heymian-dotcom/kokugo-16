@@ -124,8 +124,21 @@ def exam(id):
     for i,x in enumerate(o.get('parts',[])):
         need(f,x,['title','qs'])
         for l in x.get('passage',[]) or []: ruby(f,f'parts[{i}].passage',l)
+def asks():
+    """raw/ask.json：発問放在課文哪一句。每條對應一條 qs；空字串＝讀完全篇才問；其餘在全篇只可以出現一次"""
+    A=json.load(open(R+'/raw/ask.json',encoding='utf-8')); full={u['id'] for u in UNITS if u['mode']=='full'}
+    if set(A)!=full: E('ask.json',f'課不對：{sorted(set(A)^full)}')
+    for id in full&set(A):
+        n=len(json.load(open(f'{R}/raw/units/{id}.json',encoding='utf-8'))['qs']); s=''
+        if n!=len(A[id]): E('ask.json',f'{id} 有 {n} 條発問，這裏有 {len(A[id])} 條')
+        for p in sorted(glob.glob(f"{R}/data/texts/{S[id]['text']}-*.json")):
+            for x in json.load(open(p,encoding='utf-8'))['p']:
+                if x and x[0] not in('t','i'): s+='\n'+re.sub(r'[\s　]','',re.sub(r'\{([^{}:;]+)[:;][^{}]+\}',r'\1',''.join(t if isinstance(t,str) else t[0] for t in x[2])))
+        for i,at in enumerate(A[id]):
+            if at and s.count(at)!=1: E('ask.json',f'{id} 第 {i+1} 條「{at}」在課文出現 {s.count(at)} 次')
 if __name__=='__main__':
     a=sys.argv[1:]
+    if not a: asks()
     if not a: a=[u['id'] for u in UNITS]+['y:'+os.path.basename(x)[:-5] for x in glob.glob(R+'/raw/years/*.json')]+['x:'+os.path.basename(x)[:-5] for x in glob.glob(R+'/raw/exams/*.json')]
     for i in a:
         if i.startswith('y:'): year(i[2:])

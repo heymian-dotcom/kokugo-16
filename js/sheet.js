@@ -40,6 +40,11 @@ export async function openWord(o) {
   } catch { /* 離線時只用課文自帶的解釋 */ }
   me.busy = false; if (cur === me) draw();
 }
+/** 同一張卡放一段說明（課文旁邊老師的提問） */
+export function openNote(title, body) {
+  asking?.stop(); cur = null; const d = $('#sheet'); d.classList.toggle('left', !!$('.txt.v')); put(d, html`<div class="row sp"><b class="red">${title}</b><button class="quiet" data-act="close-sheet" aria-label="關閉">✕</button></div>${body}`);
+  if (!d.open) { try { matchMedia('(min-width:1100px)').matches ? d.show() : d.showModal(); } catch { d.setAttribute('open', ''); } } d.scrollTop = 0;
+}
 export const sheetActs = {
   'close-sheet': () => { asking?.stop(); cur = null; $('#sheet').close(); document.querySelectorAll('.t.sel').forEach(e => e.classList.remove('sel')); },
   'say-word': () => { if (cur) say(cur.r || cur.w, { id: 'word' }).catch(() => {}); },

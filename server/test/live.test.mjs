@@ -5,7 +5,9 @@ import { boot, wait } from './kit.mjs';
 const code = r => r[1]?.error?.code, MIN = 60000, SDP = 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:x\r\na=sendrecv\r\n';
 const SESSION = { model: 'gpt-live-1.2', instructions: '先生です。', audio: { output: { voice: 'harema' } }, speech_eagerness: 'low', delegation: { type: 'responses', acknowledgement_delay_ms: 800, responses: { model: 'gpt-6.3-astra', include_input_audio: true, instructions: 'x', tools: [{ type: 'function', name: 'show_board', parameters: { type: 'object', properties: {} } }] } }, client: { data_channel: { allowed_client_events: ['session.close'] } } };
 let k; const start = (session = SESSION, sdp = SDP) => k.api('POST', '/v1/live', { sdp, session }), beat = (id, b = {}) => k.api('POST', `/v1/live/${id}/beat`, b), end = (id, b = {}) => k.api('POST', `/v1/live/${id}/end`, b);
-const usage = async () => (await k.api('GET', '/v1/usage'))[1], up = () => [...k.ai.live].at(-1), attached = async () => { for (let i = 0; i < 80 && !up()[1].ears.size; i++) await wait(10); return up(); }, near = (a, b, d = 0.003) => assert.ok(Math.abs(a - b) < d, `${a} ≉ ${b}`);
+const jst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' });
+/** 用量。測試把時鐘撥前一小時，在月底最後一小時會跨到下個月，費用分記兩個月，所以要加回撥之前那個月 */
+const usage = async () => { const u = (await k.api('GET', '/v1/usage'))[1], m = jst.format(new Date()); return m === u.month ? u : { ...u, usd: u.usd + ((await k.store.get('usage/' + m))?.usd || 0) }; }, up = () => [...k.ai.live].at(-1), attached = async () => { for (let i = 0; i < 80 && !up()[1].ears.size; i++) await wait(10); return up(); }, near = (a, b, d = 0.003) => assert.ok(Math.abs(a - b) < d, `${a} ≉ ${b}`);
 beforeEach(async () => { await k?.close(); k = await boot(); await k.setup(); }); after(() => k?.close());
 
 describe('即時語音', () => {

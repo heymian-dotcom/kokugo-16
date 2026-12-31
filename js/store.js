@@ -8,8 +8,9 @@ import { next, interval, recall } from './fsrs.js';
 // 每天的計數按「這次打開」分開記（dev），合計時相加，所以多開幾個頁面也不會互相覆蓋。
 
 const KEY = 'kokugo16.v1';
+// drill：習題（測驗、宿題、溫習卡、答題框）平時收起，以讀課文為主；asks：課文旁邊標出老師會在哪裏提問
 export const DEFAULTS = {
-  name: '', sex: '', year: 'e1', furi: 'all', vert: true, size: 1, words: true, zh: 'hk', voice: 'auto', rate: 0.9, newKanji: 5, newWords: 8, cap: 80, keep: 0.9, seen: 0, decks: {}, u: 0, wipeAt: 0,
+  name: '', sex: '', year: 'e1', furi: 'all', vert: true, size: 1, words: true, zh: 'hk', voice: 'auto', rate: 0.9, newKanji: 5, newWords: 8, cap: 80, keep: 0.9, seen: 0, drill: false, asks: true, decks: {}, u: 0, wipeAt: 0,
 };
 // 鍵名來自備份檔和雲端，所以用沒有原型的物件：名叫 __proto__ 也只是普通鍵，寫不到 Object.prototype
 const blank = () => Object.create(null), four = () => ({ own: blank(), notes: blank(), prog: blank(), exam: blank() });

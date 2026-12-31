@@ -1,6 +1,6 @@
 // 同一個課文節點在課堂和專注閱讀之間切換，保留點字、選字及朗讀標記。
 import { $, $$, html, put, raw, toast } from './dom.js';
-import { setPrefs, store, saveItem, saveLocal } from './store.js';
+import { setPrefs, store, saveItem, saveLocal, tally } from './store.js';
 import { book } from './live.js';
 import { cloud } from './cloud.js';
 
@@ -22,7 +22,7 @@ function settings() {
     ${options('face',['字體',['auto','課本字體'],['min','明朝體'],['gothic','黑體']])}
     ${options('leading',['行距',['normal','標準行距'],['tight','緊湊行距'],['wide','寬鬆行距']])}
     ${options('margin',['頁邊',['normal','標準頁邊'],['thin','窄頁邊'],['wide','寬頁邊']])}
-    </div><div class="type-row"><span>注音</span><span class="ruby-control"></span></div>`;
+    </div><div class="type-row"><span>注音</span><span class="ruby-control"></span></div>${$('#txt .hatsu') || !store.prefs.asks ? html`<div class="type-row"><span>老師的提問</span><button data-act="asks" aria-pressed="${!!store.prefs.asks}">${store.prefs.asks ? '收起記號' : '顯示記號'}</button></div>` : ''}`;
 }
 let current, pending;
 const vertical = b => b.classList.contains('v');
@@ -49,11 +49,15 @@ function restore(b, p) {
   const gap = first ? (v ? r.right - first.right : first.top - r.top) + offset(b) : 0;
   move(b, offset(b) + (v ? r.right - a.right : a.top - r.top) - gap);
 }
+/** 向前讀了多少，記入當日（每百字一項），給足跡的月曆用。拉滑桿一下子跳很遠的，最多當作讀了一千字 */
+let chars = 0;
+function counted(n, dx) { if (!n || dx <= 0) return; chars += Math.min(1000, n * dx); const k = Math.floor(chars / 100); if (k) { chars -= k * 100; tally({ t: { '閱讀（百字）': [k, 0] } }); } }
 function save(c) {
   if (!c?.key || !c.b.isConnected) return;
   const prev = store.prog[c.key] || {}, read = { ...prev.read }, p = anchor(c.b);
   if (p.x > .99) read[c.part] = 1;
   if (prev.part != null && prev.part < c.part) read[prev.part] = 1;
+  if (prev.part === c.part || prev.part == null) counted(book.text[c.key.slice(2)]?.parts[c.part]?.[1], p.x - (prev.x || 0));
   if (prev.part !== c.part || p.x !== prev.x || p.token !== prev.token) saveItem('prog', c.key, { ...prev, ...p, part: c.part, read });
 }
 // 注音會把某幾欄撐寬（尤其是 WebKit）。依實際字框找頁尾，而非假定每欄等寬。
@@ -139,7 +143,7 @@ export function mountReader(info) {
   put(frame, html`<div class="folio-head">
     <button class="collapse" data-act="shrink" aria-label="退出專注閱讀">‹ 返回</button>
     <span class="folio-title" lang="ja">${title}</span>
-    ${cloud.in ? html`<button data-act="read-tutor">雙師練習</button>` : ''}
+    ${cloud.in && store.prefs.drill ? html`<button data-act="read-tutor">雙師練習</button>` : ''}
     <button class="folio-voice" data-act="folio-voice" aria-label="朗讀或停止">朗讀</button>
     <button class="expand" data-act="expand">專注閱讀</button></div>
     <div class="folio-page"></div>
