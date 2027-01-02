@@ -45,6 +45,9 @@ test('板書、発問照本文作者的注音，但不套用只屬於某一處�
   const hint = Y.ownWords(await docs('rashomon')); assert.equal(hint.get('盗人'), 'ぬすびと'); assert.equal(hint.get('饑死'), 'うえじに'); assert.equal(hint.get('己'), 'おれ'); assert.equal(hint.get('下'), undefined); assert.equal(await Y.sayPlain('饑死か盗人か、門の下で迷う。', { hint }), 'うえじにかぬすびとか、門の下で迷う。');
   assert.equal(await Y.sayPlain('「さうでなくて、そのやうな」と書いてある。'), '「そうでなくて、そのような」と書いてある。'); assert.equal(await Y.sayPlain('「ウツカリシテ　ヰタケレド」と「コンビニ」'), '「うっかりして　いたけれど」と「コンビニ」');
 });
+test('古文：改現代假名時不可改過頭，換成假名的詞照 yomi 的讀音', () => {
+  for (const [ja, yomi, want] of [['{行来:ゆきき}にはかり{知:し}られぬ', 'ゆききにはかりしられぬ', 'ゆききにはかり知られぬ'], ['{思:おも}ふ{心:こころ}にはかられて', 'おもうこころにはかられて', '思う心にはかられて'], ['{継母:ままはは}などやうの', 'ままははなどような', 'ままはは'], ['{藤原:ふぢはら}のときざね', 'ふじわらのときざね', 'ふじわら'], ['{露:つゆ}たがはざりしよ', 'つゆたがわざりしよ', 'たがわざりし'], ['にはかに{風:かぜ}{吹:ふ}く', 'にわかにかぜふく', 'にわかに']]) assert.ok(Y.kotenSay(ja, yomi).includes(want), `${ja} → ${Y.kotenSay(ja, yomi)}`);
+});
 test('全部課文：句子不會整句變成假名，也不留下注音記號', async () => {
   let all = 0, kept = 0, flat = 0, lines = 0;
   for (const t of book.texts) { const D = await docs(t.id), hint = Y.ownOf(D); for (const d of D) for (const l of Y.linesOf(d, { hint })) { assert.doesNotMatch(l.say, /[{}\u0000-\u0008\ue000-\uf8ff]/, t.id); assert.ok(l.say.length, t.id + l.n); const n = kanji(l.plain), k = kanji(l.say); all += n; kept += k; lines++; if (n > 6 && k / n < 0.25) flat++; } }

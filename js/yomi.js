@@ -157,7 +157,7 @@ const same = s => toHira(s).replace(/[^ぁ-ゖ]/g, '').replace(/[はへをぢづ
  * 現代化之後仍然寫成「は」「へ」的，是助詞還是詞的一部分（くるはせ、おはす、さすらへ）。p：前面的字，n：後面的字，kj：緊接在漢字的詞之後
  * 後面接否定、使役、被動的詞尾，就是動詞；認不出的當作助詞
  */
-const INNER = { は: (p, n) => /[ぁ-ゖ]$/.test(p) && (/^(?:[ずぬでばじ]|せ[てたらさぬず給、。]|す[るれべ、。]|し[きくけまうゅてたつむ、。]|れ[てぬたずけむんば給、。]|[むん](?:[とかも、。」]|こと)|ま[しほ])/.test(n) || /い$/.test(p) && /^(?:く|けな)/.test(n) || /[おかや]$/.test(p) && /^[らりるれ]/.test(n)), へ: (p, n, kj) => kj ? /(?:たま|そうら|さぶら)$/.test(p) || /^[ばどてたりるずざけむん]/.test(n) : /[ぁ-ゖ]$/.test(p) && !/(?:こ|なた|ちら|もと|かた|ほど|うち|そと|うえ|まえ|ひと|くに|さと|の|に|と|で|まで|は)$/.test(p) };
+const INNER = { は: (p, n) => /[ぁ-ゖ]$/.test(p) && (/^(?:[ずぬでばじ]|ざ[りるれ]|せ[てたらさぬず給、。]|す[るれべ、。]|し[きくけまうゅてたつむ、。]|れ[てぬたずけむんば給、。]|[むん](?:[とかも、。」]|こと)|ま[しほ])/.test(n) || /い$/.test(p) && /^(?:く|けな)/.test(n) || /[おかや]$/.test(p) && /^[らりるれ]/.test(n)), へ: (p, n, kj) => kj ? /(?:たま|そうら|さぶら)$/.test(p) || /^[ばどてたりるずざけむん]/.test(n) : /[ぁ-ゖ]$/.test(p) && !/(?:こ|なた|ちら|もと|かた|ほど|うち|そと|うえ|まえ|ひと|くに|さと|の|に|と|で|まで|は)$/.test(p) };
 /**
  * 古文一行。全部假名的 yomi 讀起來平板，助詞又寫成「お」「わ」，模型斷不了詞。所以以「改成現代假名、留下好讀的漢字」的一版做底，
  * 逐個音和 yomi 對齊：讀音一樣的照留，只有讀得不同的一截才換成 yomi 的假名；助詞照原文寫「は」「へ」「を」。兩邊差得太遠才整句用 yomi。
@@ -175,7 +175,8 @@ export function kotenSay(ja, yomi) {
   for (let n = 0; n < U.length; n++) {
     const u = U[n]; if (!u.r) { o += u.o; continue; }
     if (bad.has(n)) { let e = n; while (bad.has(e + 1)) e++; let k = e + 1; while (k < U.length && !(U[k].r && first.has(k) && !bad.has(k))) k++; const to = k < U.length ? first.get(k) : Y.length; put(Y.slice(at, to).join(''), at); at = to; n = e; continue; } // 相連的幾個都不同，就由前一個對得上的音，換到下一個對得上的音
-    const y = Y[at], from = at; at = last.get(n); if (!u.k) { put(u.o, from); continue; }
+    const y = Y[at], from = at; at = last.get(n); if (!u.k) { put(/[^ぁ-ゖ]/.test(u.o) ? u.o : Y.slice(from, at).join(''), from); continue; } // 換成假名的詞照 yomi（ひとへばかま → ひとえばかま）
+    if (u.o === 'わ' && y === 'は' || u.o === 'え' && y === 'へ') { put(y, from); continue; } // 改現代假名時改過了頭：「行来に・はかり」不是「にわか」
     const p = o.slice(-3), q = U.slice(n + 1, n + 4).map(x => x.o).join(''), inside = 'はへ'.includes(u.o) && 'わえ'.includes(y) && INNER[u.o](p, q, n > 0 && !U[n - 1].k) || u.o === 'を' && !/[ぁ-ゖァ-ヶ一-龯々」』]$/.test(p); put(inside ? y : u.o, from);
   } return tidy(o);
 }

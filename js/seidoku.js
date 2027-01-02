@@ -1,6 +1,6 @@
 import { $, $$, html, raw, put, toast, ago, uid, hash } from './dom.js';
 import { store, tally } from './store.js';
-import { book, unitFull, textsOf, go } from './live.js';
+import { book, load, unitFull, textsOf, go } from './live.js';
 import { cloud, onCloud } from './cloud.js';
 import { WHO, DATA, quote } from './ai.js';
 import { AWAY, aiNote, delBtn, doing, errBox, oops, twice, waiting } from './ai-kit.js';
@@ -215,7 +215,7 @@ async function run(only) {
   c.state = 'done'; busy = ''; if (c.r1 || c.r2 || c.r3) { keep(c); if (!only) tally({ t: { 精讀: [1, 0] } }); if (!fresh(c) && cloud.in && !me.signal.aborted) toast('精讀好了', { label: '去看', act: 'go', arg: 'seidoku-s-' + c.id }); } if (fresh(c)) draw();
 }
 /** 選中的一段 → 逐句交給朗讀的文字：照課文的注音，舊假名改成現代假名；貼上的文字照一般規則 */
-async function toSay(c) { await yomiReady(); if (!c.m) return Promise.all((c.text.match(/[^。！？\n]+[。！？]*[」』）]*/g) || [c.text]).map(x => sayPlain(x))); const hist = isHist([c.before, c.text, c.after].join('')); return c.m.map((m, i) => c.yomi?.[i] ? kotenSay(m, c.yomi[i]) : sayTokens([m], { hist })); }
+async function toSay(c) { await yomiReady(); if (!c.m) return Promise.all((c.text.match(/[^。！？\n]+[。！？]*[」』）]*/g) || [c.text]).map(x => sayPlain(x))); const hist = isHist([c.before, c.text, c.after].join('')), d = c.yomi || !book.text[c.src?.id] ? null : await load(`texts/${c.src.id}-${c.src.part || 0}.json`).catch(() => null), fix = d?.fix && new Set(d.fix); return c.m.map((m, i) => c.yomi?.[i] ? kotenSay(m, c.yomi[i]) : sayTokens([m], { hist, fix })); } // fix：這篇課文核對過、一定照讀的字
 const kana = t => tokenize(t).then(L => L.map(x => ({ a: x.s, b: hasKanji(x.s) ? x.r : '' }))).catch(() => null);
 /** 就這一段再問老師：給 ask-box.js 的一份 */
 const asking = c => ({
