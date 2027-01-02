@@ -1,6 +1,6 @@
 import { $, html, raw, toast, uid, ago, day } from './dom.js';
-import { store, saveText, flushNow } from './store.js';
-import { book, unitFull, unitsOf, go } from './live.js';
+import { store, saveText, flushNow, textNow } from './store.js';
+import { book, unitFull, unitsOf, textsOf, go } from './live.js';
 import { respond } from './oai.js';
 import { cloud } from './cloud.js';
 import { POINTS, noteKarte, karteSummary, saveWork, listWork, getWork, dropWork } from './karte-core.js';
@@ -22,13 +22,15 @@ const redraw = () => page.draw?.(), work = job(redraw), mic = talkIn(redraw), ke
 const save = () => saveWork('seminar', S.id, (({ id, ...x }) => x)(S));
 const mine = () => [S.resume, ...S.turns.filter(t => t.who === 'me').map(t => t.ja)].join('\n'), left = () => (ORDER[S.n] || ORDER[3]).length - S.turns.filter(t => t.who !== 'me').length;
 const TEMPLATE = '【問い】\n\n【先に確認しておきたい読み】\n\n【本文の根拠】\n\n【主張】\n\n【まだ分からないこと】\n';
+/** 正在讀的一篇；兩篇對讀的課，進度要寫明是哪一篇 */
+const textId = () => S?.read.text || M.text, uptoOf = (id, done, part) => { const P = book.text[id]?.parts.length || 0, two = textsOf(M).length > 1; return !P ? '' : done || P < 2 && !two ? '全文' : (two ? `「${book.text[id].title}」` : '') + (P < 2 ? '，另一篇未讀完' : `第 ${part + 1} 節為止，共 ${P} 節`); };
 const isGuide = () => M.mode === 'guide', mystery = () => /keigo|entame|ranpo|shinri/.test(M.id);
 
 // —— 提示詞 ——
 function scope() {
   const r = S.read, end = r.done ? '學生已經讀完，可以談結局。' : '學生未讀完：之後的情節、結局、真相、手法一律不提，也不要暗示後面有轉折；學生自己說起也只在他說過的範圍回應。';
   if (isGuide()) return `這一課的作品仍受著作權保護，本站沒有原文。不可以背誦或大段引用原文，也不要憑記憶寫出「原文」；引文只可以取自學生提供的段落。學生讀過的範圍：${fence('讀過', r.upto || '沒有說明')}\n只討論他讀過的作品和部分。${end}`;
-  return M.mode === 'full' ? `本文收錄在本站，可以用 get_text（id：${M.text}）取原文核對，引文必須逐字取自原文。學生讀到：${r.upto || '全文'}。${r.done ? '可以談結局。' : end}` : '這一課是講義，沒有單一的本文。可以用 get_text 取講義內容；本文的例子用 search_works 找，不要憑記憶引用。';
+  return M.mode === 'full' ? `本文收錄在本站，可以用 get_text（id：${textsOf(M).join('、')}）取原文核對，引文必須逐字取自原文。學生讀到：${r.upto || '全文'}。${r.done ? '可以談結局。' : end}` : '這一課是講義，沒有單一的本文。可以用 get_text 取講義內容；本文的例子用 search_works 找，不要憑記憶引用。';
 }
 const lesson = () => `課題：「${M.title}」${M.author ? `（${M.author}）` : ''}　${book.year[M.y].name}\n本課目標：${U.meate.ja}\n要求：${U.points.join('；')}\n課堂上的發問（供參考，不要照抄）：${(U.qs || []).slice(0, 5).map(q => q.q).join('　')}`;
 const HONEST = '不可以編造論文、書名、學者、年份、版本或者作者的發言。沒有把握就只說研究的方向，不說「某某指出」。';
@@ -126,11 +128,11 @@ const turnHtml = (t, i) => t.who === 'me' ? html`<div class="za me"><b>你</b><d
     <div class="row">${[['zh', '中文', '收起中文'], ['hint', '給我提示', '收起提示']].map(([k, on, off]) => html`<button class="quiet" data-act="seminar.see" data-arg="${k + i}" aria-expanded="${open.has(k + i)}">${open.has(k + i) ? off : on}</button>`)}</div>${open.has('zh' + i) ? html`<p class="dim">${t.zh}</p>` : ''}${open.has('hint' + i) ? html`<p class="dim"><b>提示</b>　${t.hint}</p>` : ''}</div></div>`;
 const head = () => html`<p><a href="#seminar" data-act="seminar.list">← ゼミ</a>　<a href="#u-${M.id}">${book.year[M.y].name}「<span lang="ja">${M.title}</span>」</a></p>`;
 function prep() {
-  const T = M.mode === 'full' ? book.text[M.text] : null, P = T?.parts.length || 0;
+  const T = M.mode === 'full' ? book.text[textId()] : null, P = T?.parts.length || 0;
   return html`<div class="band"><div class="in" style="max-width:860px">${head()}<h1 lang="ja">${M.title}　ゼミ</h1><p style="margin:10px 0 4px" lang="ja">${U.meate.ja}</p><p class="dim">${U.meate.zh}</p>
     <p>先交レジュメ（或者直接說出來），然後北川、南兩位同學和教授輪流質疑，你逐條答辯，最後教授講評。用日文最好；一時想不到日文，可以用中文先答。</p>
     ${isGuide() ? html`<label for="sem-upto"><b>你讀過哪些作品、讀到哪裏</b></label><input type="text" id="sem-upto" data-input="seminar.upto" value="${S.read.upto}" placeholder="例：『ノルウェイの森』上卷讀完；〈螢〉全文"><label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>上面寫的已經讀完，可以談結局${mystery() ? '和真相' : ''}</span></label><details ${raw(S.read.paste ? 'open' : '')}><summary>貼上想討論的段落（可選）</summary><label class="sr" for="sem-paste">作品段落</label><textarea id="sem-paste" lang="ja" rows="4" data-input="seminar.paste">${S.read.paste}</textarea><p class="note">只存在你自己的後端，並送去 OpenAI（接上了 Claude 的話，也會送去 Anthropic）作今次討論。同學和教授只會引用這裏的文字。</p></details>`
-      : T ? html`<label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>全文已經讀完，可以談結局</span></label>${!S.read.done && P > 1 ? html`<label for="sem-part">讀到</label> <select id="sem-part" data-change="seminar.part" style="width:auto;max-width:100%">${T.parts.map((p, i) => html`<option value="${i}" ${raw(S.read.part === i ? 'selected' : '')}>第 ${i + 1}／${P} 節${p[0] ? '　' + p[0] : ''}</option>`)}</select>` : ''}` : ''}
+      : T ? html`<label class="row" style="min-height:44px;flex-wrap:nowrap"><input type="checkbox" data-change="seminar.done" ${raw(S.read.done ? 'checked' : '')}><span>${textsOf(M).length > 1 ? textsOf(M).map(t => `「${book.text[t].title}」`).join('') : '全文'}已經讀完，可以談結局</span></label>${!S.read.done && P > 1 ? html`<label for="sem-part">${textsOf(M).length > 1 ? html`「<span lang="ja">${T.title}</span>」` : ''}讀到</label> <select id="sem-part" data-change="seminar.part" style="width:auto;max-width:100%">${T.parts.map((p, i) => html`<option value="${i}" ${raw(S.read.part === i ? 'selected' : '')}>第 ${i + 1}／${P} 節${p[0] ? '　' + p[0] : ''}</option>`)}</select>` : ''}` : ''}
     ${U.qs?.length ? html`<details><summary>不知道怎樣定題目</summary><ul style="padding-inline-start:20px">${U.qs.map(q => html`<li><span lang="ja">${q.q}</span><br><span class="dim">${q.z}</span></li>`)}</ul></details>` : ''}
     <label for="sem-r"><b>レジュメ</b></label><textarea id="sem-r" lang="ja" rows="14" data-input="seminar.text" spellcheck="false">${draft}</textarea><div class="row" style="margin:8px 0">${mic.view('seminar.mic')}</div>
     <div class="row pick" role="group" aria-label="長短">${[[3, '短', '3 條質疑'], [6, '標準', '6 條質疑']].map(([n, t, d]) => html`<button data-act="seminar.n" data-arg="${n}" aria-pressed="${S.n === n}">${t}<small>${d}</small></button>`)}</div><button class="pri" data-act="seminar.start" ${raw(mic.on ? 'disabled' : '')}>開始發表</button></div></div>`;
@@ -159,8 +161,8 @@ const page = {
     arg = String(arg || '').split('--')[0]; msg = ''; const id = arg.startsWith('open-') && arg.slice(5); if (id && S?.id === id) return;
     if (id) { const d = await getWork('seminar', id); if (d && book.unit[d.unit]) { M = book.unit[d.unit]; U = await unitFull(M.id); S = { ...d, id }; draft = S.draft || ''; open.clear(); stage = 'on'; return; } toast('找不到這一次'); }
     if (book.unit[arg]) {
-      if (work.on && M?.id === arg) return; M = book.unit[arg]; U = await unitFull(arg); const n = store.notes[key()], t = store.prog['t-' + M.text], P = book.text[M.text]?.parts.length || 0, done = P > 0 && Object.keys(t?.read || {}).length >= P; seenU = n?.u; draft = n?.text || TEMPLATE; open.clear(); stage = 'on';
-      S = { id: uid(), unit: M.id, title: M.title, at: Date.now(), stage: 'prep', n: 6, resume: '', turns: [], read: { upto: P ? done || P < 2 ? '全文' : `第 ${(t?.part || 0) + 1} 節為止，共 ${P} 節` : '', part: t?.part || 0, done, paste: '' } }; return;
+      if (work.on && M?.id === arg) return; M = book.unit[arg]; U = await unitFull(arg); const n = store.notes[key()], L = textsOf(M), id = textNow(M), t = store.prog['t-' + id], done = L.length > 0 && L.every(x => Object.keys(store.prog['t-' + x]?.read || {}).length >= book.text[x].parts.length), at = t?.part || 0; seenU = n?.u; draft = n?.text || TEMPLATE; open.clear(); stage = 'on';
+      S = { id: uid(), unit: M.id, title: M.title, at: Date.now(), stage: 'prep', n: 6, resume: '', turns: [], read: { upto: uptoOf(id, done, at), ...(L.length > 1 ? { text: id } : {}), part: at, done, paste: '' } }; return;
     }
     S = null; stage = 'pick'; L = await listWork('seminar');
   },
@@ -173,6 +175,6 @@ const page = {
     del: async (p, b) => { if (!twice(b)) return; await dropWork(p); L = await listWork('seminar'); redraw(); toast('已刪除'); },
   },
   input: { text: typed, upto: v => { S.read.upto = v; }, paste: v => { S.read.paste = v.slice(0, 6000); } },
-  change: { done: (v, a, el) => { S.read.done = el.checked; if (M.mode === 'full') { const P = book.text[M.text].parts.length; S.read.upto = el.checked || P < 2 ? '全文' : `第 ${S.read.part + 1} 節為止，共 ${P} 節`; } redraw(); }, part: v => { S.read.part = +v; S.read.upto = `第 ${+v + 1} 節為止，共 ${book.text[M.text].parts.length} 節`; } },
+  change: { done: (v, a, el) => { S.read.done = el.checked; if (M.mode === 'full') S.read.upto = uptoOf(textId(), el.checked, S.read.part); redraw(); }, part: v => { S.read.part = +v; S.read.upto = uptoOf(textId(), false, +v); } },
 };
 export default page;

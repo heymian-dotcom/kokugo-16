@@ -16,6 +16,10 @@ export async function openBook() {
   book.unit = Object.fromEntries(d.units.map(u => [u.id, u])); book.text = Object.fromEntries(d.texts.map(t => [t.id, t])); book.year = Object.fromEntries(d.years.map(y => [y.id, y])); book.exam = Object.fromEntries(d.exams.map(x => [x.id, x]));
 }
 export const unitsOf = y => book.units.filter(u => u.y === y);
+/** 一課的全部本文。多數只有一篇；兩篇對讀的課（斜陽和女生徒）另外的放在 also */
+export const textsOf = u => u?.text ? [u.text, ...(u.also || [])] : [];
+/** 由課文回到課堂，並打開那一篇 */
+export const lessonOf = t => { const u = book.unit[t?.unit], k = textsOf(u).indexOf(t?.id); return u ? `u-${u.id}${k > 0 ? `--text${k + 1}` : ''}` : ''; };
 export const unitFull = async id => (await load(`u-${id.split('-')[0]}.json`)).find(u => u.id === id);
 export const yearInfo = async y => (await load('years.json')).find(x => x.id === y);
 export const stageOf = y => y[0]; // e 小學 j 中學 h 高校 u 大學

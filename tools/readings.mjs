@@ -2,12 +2,20 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { annotate, bare } from '../js/furi.js';
-import { plainOf } from '../js/jp.js';
+import { plainOf, toHira } from '../js/jp.js';
 
 const file = name => new URL('../' + name, import.meta.url);
 globalThis.fetch = async name => new Response(await readFile(file(name)));
 const catalog = JSON.parse(await readFile(file('raw/reading/catalog.json')));
 const fixes = JSON.parse(await readFile(file('raw/reading/readings.json')));
+// 假名多的課文：課文裏的寫法（正則，可以寫明後面接甚麼）→「辭書形:讀音:中文:英文」，只有辭書形一定要寫。中文只補字典沒有的
+const kana = JSON.parse(await readFile(file('raw/reading/words.json')));
+for (const id of [...Object.keys(fixes), ...Object.keys(kana)]) assert(catalog.some(r => r.id === id), id);
+/** → tokenize 的 own；used 記下用過的，寫錯了或者課文改了就會報錯 */
+function ownWords(W, used, notes) {
+  const L = Object.entries(W).map(([k, v]) => { const [b, r, zh, en] = v.split(':'); return [k, new RegExp(k, 'y'), b, r, zh, en]; }).sort((a, b) => b[0].replace(/\(.*/, '').length - a[0].replace(/\(.*/, '').length);
+  return (s, i) => { for (const [k, re, b, r0, zh, en] of L) { re.lastIndex = i; const m = re.exec(s); if (m) { const r = r0 || toHira(m[0]); used.add(k); if (zh) notes.set(b + '|' + r, [en || '', zh]); return [m[0].length, b, r]; } } };
+}
 for (const { id } of catalog) {
   const lines = (await readFile(file('raw/reading/' + id + '.txt'), 'utf8')).trimEnd().split('\n');
   const src = lines.map(s => s.replace(/^## /, ''));
@@ -15,12 +23,15 @@ for (const { id } of catalog) {
   const pattern = new RegExp('\\{[^}]+\\}|' + Object.keys(words).sort((a,b) => b.length - a.length).join('|'), 'g');
   // 人名若跨詞，先按一個詞分，再把編輯加的注音標成分號，讓「原文注音」仍只顯示底本的注音。
   const added = new Set();
-  const text = src.join('\n');
+  const text = src.join('\n'), used = new Set(), notes = new Map();
   const d = await annotate(fixes[id] ? text.replace(pattern, (s,i) => {
     if (!words[s]) return s;
     added.add(bare(text.slice(0,i)).length);
     return `{${s}:${words[s]}}`;
-  }) : text);
+  }) : text, undefined, kana[id] && ownWords(kana[id], used, notes));
+  assert.deepEqual(Object.keys(kana[id] || {}).filter(k => !used.has(k)), [], id + ' words.json');
+  for (const w of Object.values(d.v)) { const x = notes.get(w[0] + '|' + w[1]); if (x) [w[3], w[4]] = x; }
+  if (fixes[id]) d.fix = Object.entries(words).map(([w, r]) => w + '|' + toHira(r)); // 朗讀一定照讀，見 js/yomi.js
   let offset = 0;
   for (const [i, p] of d.p.entries()) {
     if (lines[i].startsWith('## ')) p[0] = 'h';

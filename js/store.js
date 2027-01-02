@@ -1,5 +1,6 @@
 import { dayOf, plusDays, dayDiff, hash, uid } from './dom.js';
 import { next, interval, recall } from './fsrs.js';
+import { textsOf } from './live.js';
 // 學習記錄。先寫本機，再同步到你的私有數據庫（data/users/<你的 id>/，別人讀不到）。
 //
 // 卡片狀態是一個數組：[st, S, D, due, last, reps, lapses, u]
@@ -243,6 +244,8 @@ export function saveItem(list, id, v) { const ok = put(list, id, v); saveLocal()
 export function saveItems(list, all) { for (const [id, v] of all) put(list, id, v); saveLocal(); pushPend(); emit('data'); }
 /** 寫字的欄。seen 是畫面上那一版的 u：打字期間別的裝置傳來過新的一版，就把那一版留在 old，不會無聲無息蓋掉。傳回新的 u */
 export function saveText(id, text, more, seen) { const n = store.notes[id], v = { ...n, ...more, text, at: Date.now() }; saveItem('notes', id, n && n.u !== seen ? join('notes', n, { ...v, u: Date.now() + 1 }) : v); return store.notes[id].u; }
+/** 這一課正在讀哪一篇：最近打開過的，未讀過就是第一篇 */
+export const textNow = u => textsOf(u).reduce((a, b) => (store.prog['t-' + b]?.u || 0) > (store.prog['t-' + a]?.u || 0) ? b : a, u?.text || '');
 export function dropItem(list, id) { hold(list, id); delete store[list][id]; store.pend[list][id] = 'del'; saveLocal(); pushPend(); emit('data'); }
 let pushing = false;
 async function pushPend() {

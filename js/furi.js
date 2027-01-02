@@ -17,18 +17,18 @@ const baseR = ({ s, r, b }) => { if (!r) return hasKanji(b) ? '' : toHira(b); if
 /** 一行 → {s: 去掉注音的字, at: [[起, 止, 讀音]]} */
 function open(line) { let s = '', i = 0; const at = []; for (const m of line.matchAll(RUBY)) { s += line.slice(i, m.index); at.push([s.length, s.length + m[1].length, m[2]]); s += m[1]; i = m.index + m[0].length; } return { s: s + line.slice(i), at }; }
 
-/** → {p, v}，直接交給 body()。舊字體換成現行字才分詞和查字典，畫面照原文。onStep：第一次要下載分詞詞典時的進度 */
-export async function annotate(text, onStep) {
+/** → {p, v}，直接交給 body()。舊字體換成現行字才分詞和查字典，畫面照原文。onStep：第一次要下載分詞詞典時的進度；own：編輯指定的詞（見 tok.js） */
+export async function annotate(text, onStep, own) {
   const v = {}, ids = new Map(), p = [], old = await newForm().catch(() => new Map()); let n = 0;
   for (const line of String(text ?? '').replace(/\r/g, '').split('\n')) {
     if (!line.trim()) { p.push(0); continue; }
-    const { s, at } = open(line), now = s.replace(/[一-龯㐀-䶿豈-﫿]/g, c => old.get(c)?.length === 1 ? old.get(c) : c), toks = await tokenize(now, onStep), out = []; let i = 0;
+    const { s, at } = open(line), now = s.replace(/[一-龯㐀-䶿豈-﫿]/g, c => old.get(c)?.length === 1 ? old.get(c) : c), toks = await tokenize(now, onStep, own), out = []; let i = 0;
     for (let k = 0; k < toks.length; k++) {
       let t = toks[k], a = i, b = i + t.s.length; const own = () => at.filter(x => x[0] < b && x[1] > a);
       while (k + 1 < toks.length && own().some(x => x[1] > b)) { const u = toks[++k]; t = { s: t.s + u.s, r: t.r && u.r ? t.r + u.r : '', b: t.s + u.b, p: t.p }; b += u.s.length; } // 原書的注音橫跨兩個詞：合成一個詞
       const mine = own(), face = s.slice(a, b); i = b; if (!/[ぁ-ヿ一-龯㐀-䶿豈-﫿々]/.test(t.s) || 'psx'.includes(t.p) && !hasKanji(t.s) && !mine.length) { out.push(face); continue; }
       let shown = ''; if (mine.length) { let j = a; for (const [x, y, r] of mine) { shown += s.slice(j, x) + `{${s.slice(x, y)}:${r}}`; j = y; } shown += s.slice(j, b); } else shown = auto(face, t.r);
-      const rd = baseR(t), key = t.b + '|' + rd; if (!ids.has(key)) { ids.set(key, ++n); v[n] = [t.b, rd, '', '', '', '', -1]; } out.push([shown, ids.get(key)]);
+      const rd = t.own ? t.r : baseR(t), key = t.b + '|' + rd; if (!ids.has(key)) { ids.set(key, ++n); v[n] = [t.b, rd, '', '', '', '', -1]; } out.push([shown, ids.get(key)]);
     }
     p.push(['', 0, out]);
   }

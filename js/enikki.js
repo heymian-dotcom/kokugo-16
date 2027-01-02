@@ -4,7 +4,7 @@ import { aiMessage, image, respond } from './oai.js';
 import { WHO, quote as fence } from './ai.js';
 import { aiNote, delBtn, errBox, twice, waiting } from './ai-kit.js';
 import { list, obj, s } from './checked.js';
-import { store } from './store.js';
+import { store, textNow } from './store.js';
 import { book, go, live } from './live.js';
 import { hanamaru, jaDate } from './board.js';
 import { rb, kyo } from './reader.js';
@@ -228,7 +228,7 @@ let nap = 0; const page = {
     on = true; hideToast(); clearInterval(tick); tick = setInterval(sec, 1000); const [h, ...r] = arg.split('-'), rest = r.join('-');
     if (h === 'w') { const d = await getWork('enikki', rest).catch(() => null); if (!d) { at = { k: 'none' }; return; } d.vs ||= []; const same = at.W?.id === rest; at = { k: 'work', W: { id: rest, d }, v: same ? Math.min(at.v ?? 0, d.vs.length - 1) : d.vs.length - 1, edit: same && at.edit, err: '' }; const v = newest(d); if (v?.job && !v.img && !v.fail && Date.now() - v.job.at < LIFE) chase(rest); return; }
     if (h === 'scene') { const [id, part, para] = rest.split('--'); at = await openScene(id, +part, para === undefined ? -1 : +para); return; }
-    if (book.unit[arg]?.mode === 'full') { at = await openScene(book.unit[arg].text, 0, -1); return; } // 有原文的課：選一個場面
+    if (book.unit[arg]?.mode === 'full') { at = await openScene(textNow(book.unit[arg]), 0, -1); return; } // 有原文的課：選一個場面
     let d = null; if (h === 'new') d = make({ y: store.prefs.year[0] === 'e' ? store.prefs.year : 'e2' }); else if (h === 'p') { const w = await getWork('photo', rest).catch(() => null), t = w?.result?.text; if (t) d = make({ text: t.slice(0, 1200), t: w.unit ? '' : (w.task || '').slice(0, 40), unit: w.unit || '', y: w.y || 'e2' }); } else if (book.unit[arg]) { const u = book.unit[arg], t = live.drafts['w-' + arg] ?? store.notes['w-' + arg]?.text ?? ''; d = make({ text: t.trim().slice(0, 1200), unit: arg, y: u.y }); }
     if (d) { at = { k: 'work', W: { id: uid(), d }, v: 0, err: '' }; return; } at = arg ? { k: 'none' } : { k: 'home' }; works = await listWork('enikki').catch(() => []);
   },

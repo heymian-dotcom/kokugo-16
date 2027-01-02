@@ -2,7 +2,7 @@
 課の文章だけ直したときはこれで足りる（標準ライブラリだけ。青空文庫や辞書は要らない）。
 本文・注音・語釈を作り直すときは build_texts.py → build.py。"""
 import json,os,glob,re
-from course_spec import UNITS,Y
+from course_spec import UNITS,Y,NEAR,unit_of
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def dump(p,o,lines=False):
     with open(R+'/data/'+p,'w',encoding='utf-8') as f:
@@ -11,7 +11,11 @@ def dump(p,o,lines=False):
 def run(texts=None):
     if texts is None: texts=json.load(open(R+'/data/index.json',encoding='utf-8'))['texts']
     texts = [t for t in texts if not t.get('supplement')]
-    ids = {t['id'] for t in texts}
+    ids = {t['id'] for t in texts}; use = unit_of(); assert set(use)|set(NEAR) <= ids, (set(use)|set(NEAR)) - ids
+    assert not set(use)&set(NEAR) and set(NEAR.values()) <= {u['id'] for u in UNITS}
+    for t in texts:
+        t['unit'] = use.get(t['id'], ''); t.pop('near', 0)
+        if t['id'] in NEAR: t['near'] = NEAR[t['id']]
     grades = {u['id']: g for y, _, g in Y for u in UNITS if u['y'] == y}
     readings = json.load(open(R+'/raw/reading/catalog.json', encoding='utf-8'))
     for r in readings:

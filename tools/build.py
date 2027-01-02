@@ -1,7 +1,7 @@
 """raw/ と .cache/ から data/ を作る。
 data/index.json 目次 ／ data/u-<年>.json 各年の課 ／ data/years.json ／ data/exams.json ／ data/texts/<id>-<n>.json 本文 ／ data/gloss.json 中英韓の逆引き ／ data/toc.json 光村の目次"""
 import json,os,glob,re,collections,jm
-from course_spec import UNITS,Y
+from course_spec import UNITS,Y,unit_of
 from texts_spec import T
 from dictfull import rec
 import lessons
@@ -23,9 +23,7 @@ def entry(i):
 os.makedirs(R+'/data/texts',exist_ok=True)
 for f in glob.glob(R+'/data/texts/*.json'): os.remove(f)
 texts=[]; used=collections.Counter()
-use={}
-for u in UNITS:
-    if u['text']: use.setdefault(u['text'],u['id'])
+use=unit_of()
 for id in T:
     p=C+f't_{id}.json'
     if not os.path.exists(p): continue

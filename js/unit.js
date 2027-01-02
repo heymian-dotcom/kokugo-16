@@ -1,6 +1,6 @@
 import { $, html, raw, toast, ago, uid } from './dom.js';
-import { store, saveItem, saveText, flushNow, tally } from './store.js';
-import { book, load, unitFull, unitsOf, live, go } from './live.js';
+import { store, saveItem, saveText, flushNow, tally, textNow } from './store.js';
+import { book, load, unitFull, unitsOf, textsOf, live, go } from './live.js';
 import { board } from './board.js';
 import { body, toolbar, showLine, rb, furiClass, fs, kyo } from './reader.js';
 import { openQuiz, paper } from './quiz.js';
@@ -11,7 +11,7 @@ import { penHtml, seeHtml, seeNote } from './markview.js';
 import { cloud, onCloud } from './cloud.js';
 import { ruby } from './jp.js';
 // 一課：本文 → 授業 → 語句 → 測驗 → 宿題
-let u = null, m = null, tab = '', part = 0, data = null, jump = null, seenZh = new Set();
+let u = null, m = null, tid = '', tab = '', part = 0, data = null, jump = null, seenZh = new Set();
 export const prog = id => store.prog[id] || {};
 export const setProg = (id, v) => saveItem('prog', id, { ...store.prog[id], ...v });
 export const isDone = id => (prog(id).best ?? -1) >= 60 || !!prog(id).skip;
@@ -21,8 +21,8 @@ const TABS = { full: [['text', '本文'], ['class', '授業'], ['words', '語句
 export const unitView = {
   async enter(arg) {
     const [id, want, at] = arg.split('--'); jump = at ?? null;
-    if (!book.unit[id]) { go('years'); return; } const same = m?.id === id; m = book.unit[id]; u = await unitFull(id); if (!same) { tab = 'text'; seenZh = new Set(); part = store.prog['t-' + m.text]?.part || 0; } if (TABS[m.mode].some(t => t[0] === want)) tab = want;
-    if (m.mode === 'full') { const t = book.text[m.text]; part = Math.min(part, t.parts.length - 1); data = await load(`texts/${m.text}-${part}.json`); }
+    if (!book.unit[id]) { go('years'); return; } const same = m?.id === id; m = book.unit[id]; u = await unitFull(id); if (!same) { tab = 'text'; seenZh = new Set(); tid = ''; } if (TABS[m.mode].some(t => t[0] === want)) tab = want;
+    if (m.mode === 'full') { const k = /^text(\d)$/.exec(want || '')?.[1], to = k && textsOf(m)[k - 1] || tid || textNow(m); if (k) tab = 'text'; if (to !== tid) { tid = to; part = store.prog['t-' + tid]?.part || 0; } part = Math.min(part, book.text[tid].parts.length - 1); data = await load(`texts/${tid}-${part}.json`); } // text2：直接打開第二篇
     if (!prog(id).on) setProg(id, { on: Date.now() });
     openQuiz({ id: 'u-' + id, title: `${m.title}　テスト`, sub: book.year[m.y].name, y: m.y, g: book.year[m.y].g, total: 100, parts: [{ title: '', qs: u.test }] }, r => setProg(id, { best: Math.max(Math.round(r.score / r.total * 100), prog(id).best || 0), last: Math.round(r.score / r.total * 100), v: r.v, at: r.at }));
   },
@@ -75,11 +75,13 @@ const PANE = {
   home: () => html`${u.home.map((h, i) => { const d = prog(m.id).home?.[i]; return html`<div class="q" style="display:grid;grid-template-columns:1fr auto;gap:4px 16px"><div><span class="tag f" lang="ja">${h.k}</span> <span lang="ja" class="${kyo(g())}" style="font-size:18px;font-weight:600">${h.ja}</span><p class="dim" style="margin:6px 0 0">${h.zh}</p></div><button data-act="did" data-arg="${i}" aria-pressed="${!!d}">${d ? '✓ 做完了' : '我做完了'}</button></div>`; })}
     ${m.y[0] !== 'u' ? html`<h2 style="margin-top:28px">音読カード</h2><p class="dim">日本小學生每晚朗讀課文，由家人簽名。讀完一次按一下，今天的日期就會蓋上印。</p><div class="row"><button class="pri" data-act="ondoku">今天讀了一次</button>${cloud.in && m.mode !== 'guide' ? html`<a class="btn" href="#coach-${m.id}">讀給老師聽</a>` : html`<button class="quiet" data-act="tab" data-arg="text">去本文朗讀</button>`}</div><div class="row" lang="ja" style="margin-top:12px;gap:10px">${(prog(m.id).ondoku || []).slice(-14).map(d => html`<span class="kyo" style="border:2px solid var(--red);color:var(--red);border-radius:50%;width:58px;height:58px;display:grid;place-items:center;font-size:14px">${new Date(d).getMonth() + 1}/${new Date(d).getDate()}</span>`)}</div>` : ''}`,
 };
+/** 兩篇對讀的課：在課內轉換本文 */
+const works = () => { const L = textsOf(m); return L.length < 2 ? '' : html`<div class="row pick" role="group" aria-label="本文">${L.map((id, i) => { const t = book.text[id], p = store.prog['t-' + id], all = Object.keys(p?.read || {}).length >= t.parts.length; return html`<button data-act="work" data-arg="${id}" aria-pressed="${id === tid}"><span lang="ja">${t.title}</span><small>${i + 1}／${L.length}　${t.n.toLocaleString()} 字${all ? '　読' : ''}</small></button>`; })}</div>`; };
 function full() {
-  const t = book.text[m.text], P = t.parts;
-  return html`${toolbar(m.text, P.length > 1 ? html`<label class="sr" for="part">章節</label><select id="part" data-change="part">${P.map((p, i) => html`<option value="${i}" ${raw(i === part ? 'selected' : '')}>${i + 1}／${P.length}${p[0] ? `　${p[0]}` : ''}</option>`)}</select>` : '')}
-  <p class="note">點任何一個字就能查讀音和中英韓解釋。紅色底線是本課語句。</p>${body(data, { id: m.text, part, title: m.title, g: g(), y: m.y, words: u.words })}
-  <div class="row sp" style="margin-top:12px">${part > 0 ? html`<button data-act="part" data-arg="${part - 1}">上一節</button>` : html`<span></span>`}${part < P.length - 1 ? html`<button class="pri" data-act="part" data-arg="${part + 1}">下一節</button>` : html`<button class="pri" data-act="tab" data-arg="class">讀完了，上課</button>`}</div>${lineBox(t, part)}${credit(t)}`;
+  const t = book.text[tid], P = t.parts, L = textsOf(m), more = L[L.indexOf(tid) + 1];
+  return html`${works()}${toolbar(tid, P.length > 1 ? html`<label class="sr" for="part">章節</label><select id="part" data-change="part">${P.map((p, i) => html`<option value="${i}" ${raw(i === part ? 'selected' : '')}>${i + 1}／${P.length}${p[0] ? `　${p[0]}` : ''}</option>`)}</select>` : '')}
+  <p class="note">點任何一個字就能查讀音和中英韓解釋。紅色底線是本課語句。</p>${body(data, { id: tid, part, title: L.length > 1 ? t.title : m.title, g: g(), y: m.y, words: u.words })}
+  <div class="row sp" style="margin-top:12px">${part > 0 ? html`<button data-act="part" data-arg="${part - 1}">上一節</button>` : html`<span></span>`}${part < P.length - 1 ? html`<button class="pri" data-act="part" data-arg="${part + 1}">下一節</button>` : more ? html`<button class="pri" data-act="work" data-arg="${more}">接着讀「<span lang="ja">${book.text[more].title}</span>」</button>` : html`<button class="pri" data-act="tab" data-arg="class">讀完了，上課</button>`}</div>${lineBox(t, part)}${credit(t)}`;
 }
 export const credit = t => !t.base ? html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。這是為本 app 新寫的練習文章，不是名家作品。</p>` : html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。底本：<span lang="ja">${t.base}</span>。<span lang="ja">${t.by}</span>。${t.card ? html`<a href="${t.card}" target="_blank" rel="noopener">青空文庫圖書卡</a>` : ''}</p>`;
 let lineNo = 0;
@@ -98,9 +100,9 @@ function lesson() { return html`${u.lesson.map((s, i) => html`<section style="ma
 const LV = n => `難度 ${'●'.repeat(n)}${'○'.repeat(5 - n)}`;
 const ndl = title => html`<a href="https://ndlsearch.ndl.go.jp/search?keyword=${encodeURIComponent(title)}" target="_blank" rel="noopener">查日本國會圖書館館藏</a>`;
 function companions() {
-  return book.texts.filter(t => t.supplement && t.unit === m.id).map(t => html`<aside class="companion">
-    <span class="note">${t.base ? '延伸閱讀 · 青空文庫原作' : '延伸閱讀 · 本站練習'}　${t.n.toLocaleString()} 字</span>
-    <h3 lang="ja">${t.title}　<small>${t.author}</small></h3><p lang="ja">${t.q}</p>
+  return book.texts.filter(t => t.supplement && t.unit === m.id || t.near === m.id).map(t => html`<aside class="companion">
+    <span class="note">${t.near ? '同系列全文 · 圖書室' : t.base ? '延伸閱讀 · 青空文庫原作' : '延伸閱讀 · 本站練習'}　${t.n.toLocaleString()} 字</span>
+    <h3 lang="ja">${t.title}　<small>${t.author}</small></h3>${t.q ? html`<p lang="ja">${t.q}</p>` : ''}
     <a class="btn" href="#t-${t.id}">${store.prog['t-' + t.id]?.x ? '繼續閱讀' : '讀這一篇'} →</a></aside>`);
 }
 function guide() {
@@ -129,7 +131,8 @@ const repaint = () => { for (const f of pages) f(); }, pages = [redraw];
 export const alsoDraw = f => { pages.push(f); };
 export const unitActs = {
   tab: a => { tab = a; redraw(); const t = $('.tabs'); if (t && t.getBoundingClientRect().top < 60) scrollTo({ top: t.offsetTop - 60 }); if (a === 'test' || a === 'class') setProg(m.id, { [a === 'class' ? 'cls' : 'tst']: 1 }); },
-  part: async a => { part = +a; data = await load(`texts/${m.text}-${part}.json`); redraw(); $('#txt')?.scrollIntoView({ block: 'start' }); },
+  part: async a => { part = +a; data = await load(`texts/${tid}-${part}.json`); redraw(); $('#txt')?.scrollIntoView({ block: 'start' }); },
+  work: async a => { if (a === tid) return; const at = Math.min(store.prog['t-' + a]?.part || 0, book.text[a].parts.length - 1), d = await load(`texts/${a}-${at}.json`); tid = a; part = at; data = d; redraw(); scrollTo({ top: $('.tabs')?.offsetTop || 0 }); },
   'open-a': a => { const k = 'a' + a; seenZh.has(k) ? seenZh.delete(k) : seenZh.add(k); redraw(); },
   'add-words': () => { const on = !prog(m.id).w; setProg(m.id, { w: on ? 1 : 0 }); toast(on ? `${u.words.length} 個詞已加入溫習` : '已由溫習移除'); redraw(); },
   word: async (a) => { const w = u.words[+a]; const { openWord } = await import('./sheet.js'); openWord({ ...w, pos: '', tail: '', title: m.title, y: m.y, ctx: '' }); },

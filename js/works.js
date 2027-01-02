@@ -1,4 +1,4 @@
-import { load, book, unitFull } from './live.js';
+import { load, book, unitFull, textsOf } from './live.js';
 import { look, scan, kanjiMap } from './dict.js';
 import { toHira, hasKanji, pitchName, CHUNK, ENDS } from './jp.js';
 import { tokenize } from './tok.js';
@@ -66,7 +66,7 @@ export function inText(quote, text) {
 export async function findQuote(quote, { text, all } = {}) {
   const F = forms(quote), L = pieces(quote); if (!F.length) return { ok: false };
   const known = text && (book.text[text] || book.unit[text]); if (text && !known) { if (inText(quote, text)) return { ok: true, ja: String(quote), exact: String(quote), where: { text: '', part: 0, line: -1, title: '', author: '' } }; if (!all) return { ok: false }; }
-  const { list } = await works(), first = known ? await workOf(text) : null, pool = [...(first ? [first] : []), ...(all ? list.filter(w => w !== first) : [])]; let n = 0;
+  const { list } = await works(), mine = book.unit[text] && textsOf(book.unit[text]), first = known ? (await Promise.all((mine?.length ? mine : [text]).map(workOf))).filter(Boolean) : [], pool = [...first, ...(all ? list.filter(w => !first.includes(w)) : [])]; let n = 0;
   const found = (w, h, cut) => { const s = sentence(w.parts[h.part][h.para], h.at); return { ok: true, ...(cut ? { cut: true } : {}), ja: s.t, exact: cut ? String(quote).replace(/^「|」$/g, '') : h.exact, where: { ...place(w, h.part, h.para, h.at), end: lineAt(w, h.part, h.p2, h.a2) } }; };
   for (const w of pool) { if (++n % 12 === 0) await pause(); for (const q of F) { const h = hit(w, q); if (h) return found(w, h); } }
   if (L.length > 1 && L.every(x => x.length >= 4)) for (const w of pool) for (let part = 0; part < w.parts.length; part++) { const f = flatPart(w.parts[part]); let i = 0, a = -1; if (L.every(x => { const k = f.s.indexOf(x, i); if (k < 0 || i && k - i > 1500) return false; if (a < 0) a = k; i = k + x.length; return true; })) return found(w, span(w.parts[part], f, part, a, i - 1), true); }

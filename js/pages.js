@@ -1,6 +1,6 @@
 import { $, html, raw, put, dayOf, plusDays, toast } from './dom.js';
 import { store, setPrefs, dayTotal, active, streak, saveItem, stage } from './store.js';
-import { book, load, unitsOf, yearInfo, go, live } from './live.js';
+import { book, load, unitsOf, textsOf, lessonOf, yearInfo, go, live } from './live.js';
 import { jaDate, kansuji, hanamaru } from './board.js';
 import { prog, isDone, credit, lineBox, alsoDraw } from './unit.js';
 import { body, toolbar, showLine, kyo } from './reader.js';
@@ -29,7 +29,7 @@ export const room = {
     const y = book.year[store.prefs.year], u = nextUnit(y.id), p = prog(u?.id), uni = y.id[0] === 'u', t = dayTotal(dayOf()), words = D.old.length + D.w.length + D.k.length, all = unitsOf(y.id).every(x => isDone(x.id)), ny = book.years[book.years.indexOf(y) + 1];
     if (!u) return html`<div class="band"><p>這一年的課還未準備好。</p></div>`;
     const T = uni ? ['1限', '2限', '3限', '4限', '課外'] : y.id[0] === 'e' ? ['1時間目', '2時間目', '3時間目', '4時間目', '放課後'] : ['1限', '2限', '3限', '4限', '放課後'], H = uni ? ['9:00', '10:45', '13:15', '15:00', ''] : ['8:45', '9:40', '10:45', '11:40', ''];
-    const read = u.mode === 'full' ? store.prog['t-' + u.text] : null, rows = [
+    const read = textsOf(u).some(t => store.prog['t-' + t]), rows = [
       [uni ? '講読・演習' : '国語', html`<span lang="ja">${u.title}</span>`, u.mode === 'full' ? `本文${read ? '，接着上次的地方讀' : ''}` : u.mode === 'lesson' ? '講義' : u.mode === 'guide' ? '作品案內與討論' : u.mode === 'write' ? '寫作課' : '古典本文', `u-${u.id}`, p.cls],
       [uni ? '語彙' : '漢字・ことば', `溫習 ${words} 張`, D.old.length ? `${D.old.length} 張到期，${D.k.length + D.w.length} 張新的` : '生詞和漢字', 'review-all', !words && t.r > 0],
       ['書写', html`跟筆順寫「<span lang="ja">${sho?.k}</span>」`, `${NAME[sho?.g] || ''}漢字`, 'k-' + sho?.k.codePointAt(0).toString(16), 0],
@@ -102,7 +102,7 @@ let T = null, td = null, tp = 0, jump = null;
 export const text = {
   async enter(a) { const [id, n, at] = a.split('--'); jump = at ?? null; T = book.text[id]; if (!T) { go('library'); return; } tp = Math.min(T.parts.length - 1, n != null ? +n : store.prog['t-' + id]?.part || 0); td = await load(`texts/${id}-${tp}.json`); },
   render() {
-    const u = T.unit && book.unit[T.unit]; return html`<div class="band"><div class="in"><p><a href="#library">← 圖書室</a></p><h1 lang="ja">${T.title}</h1><p class="dim" lang="ja" style="margin:4px 0">${T.author}</p>${u ? html`<p class="note">${T.supplement ? (T.base ? '延伸閱讀 · 青空文庫原作' : '本站練習') : '配套課程'}　<a href="#u-${u.id}">${book.year[u.y].name}「${u.title}」</a></p>` : ''}
+    const u = book.unit[T.unit || T.near]; return html`<div class="band"><div class="in"><p><a href="#library">← 圖書室</a></p><h1 lang="ja">${T.title}</h1><p class="dim" lang="ja" style="margin:4px 0">${T.author}</p>${u ? html`<p class="note">${T.supplement ? (T.base ? '延伸閱讀 · 青空文庫原作' : '本站練習') : T.near ? '相關課程' : '配套課程'}　<a href="#${lessonOf(T) || 'u-' + u.id}">${book.year[u.y].name}「${u.title}」</a></p>` : ''}
     ${T.q ? html`<p lang="ja">${T.q}</p>` : ''}
     ${toolbar(T.id, T.parts.length > 1 ? html`<label class="sr" for="tpart">章節</label><select id="tpart" data-change="tpart">${T.parts.map((p, i) => html`<option value="${i}" ${raw(i === tp ? 'selected' : '')}>${i + 1}／${T.parts.length}${p[0] ? `　${p[0]}` : ''}</option>`)}</select>` : '')}
     ${body(td, { id: T.id, part: tp, title: T.title, g: Math.min(12, T.g), y: u?.y || (T.g > 12 ? 'u2' : 'h1') })}

@@ -1,6 +1,6 @@
 import { $, html, raw, put, toast, shuffle, uid } from './dom.js';
 import { store, setPrefs, saveItem, dropItem, exportAll, importAll, resetProgress } from './store.js';
-import { book, load, live, go } from './live.js';
+import { book, load, textsOf, live, go } from './live.js';
 import { table, NAME } from './kanji.js';
 import { kanjiMap } from './dict.js';
 import { body, toolbar } from './reader.js';
@@ -58,7 +58,7 @@ async function parse(draw = true) {
 }
 // —— 課程計劃 ——
 let per = 40;
-const mins = u => (u.mode === 'full' ? (book.text[u.text]?.n || 0) / 300 : u.mode === 'koten' ? 15 : u.mode === 'lesson' ? 20 : u.mode === 'guide' ? 10 : 45) + 35;
+const mins = u => (u.mode === 'full' ? textsOf(u).reduce((n, t) => n + book.text[t].n, 0) / 300 : u.mode === 'koten' ? 15 : u.mode === 'lesson' ? 20 : u.mode === 'guide' ? 10 : 45) + 35;
 export const project = {
   render() {
     const by = s => book.units.filter(u => u.y[0] === s), H = L => L.reduce((a, u) => a + mins(u), 0) / 60, F = [['小學六年', 'e'], ['中學三年', 'j'], ['高校三年', 'h'], ['大學四年', 'u']], tot = H(book.units), c = m => book.units.filter(u => u.mode === m).length;

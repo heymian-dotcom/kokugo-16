@@ -1,6 +1,6 @@
 import { $, $$, html, raw, put, toast, ago, uid, hash } from './dom.js';
 import { store, tally } from './store.js';
-import { book, unitFull, go } from './live.js';
+import { book, unitFull, textsOf, go } from './live.js';
 import { cloud, onCloud } from './cloud.js';
 import { WHO, DATA, quote } from './ai.js';
 import { AWAY, aiNote, delBtn, doing, errBox, oops, twice, waiting } from './ai-kit.js';
@@ -90,7 +90,7 @@ export function startWith({ text, ctx = '', title = '', unit = '', y = '', old =
 function hereLink() {
   const [a, n] = location.hash.slice(1).split('--'), id = a.replace(/^[ut]-/, ''), box = $('#txt') || $('.txt'), line = box ? firstSeen(box) : 0;
   if (!/^[ut]-/.test(a) && shown()) { openOwn(shown(), line); return 'seidoku-own'; } // 自己的書：貼文、影相
-  const u = book.unit[id], part = a[0] === 't' ? n ?? store.prog['t-' + id]?.part ?? 0 : u?.mode === 'koten' ? '' : store.prog['t-' + u?.text]?.part ?? 0; return `seidoku-${a[0] === 't' ? 't-' : ''}${id}--${part}--${line}`;
+  const u = book.unit[id], now = shown()?.id; if (u && now !== u.text && textsOf(u).includes(now)) return `seidoku-t-${now}--${$('#part')?.value || 0}--${line}`; /* 兩篇對讀的課，看的是第二篇 */ const part = a[0] === 't' ? n ?? store.prog['t-' + id]?.part ?? 0 : u?.mode === 'koten' ? '' : store.prog['t-' + u?.text]?.part ?? 0; return `seidoku-${a[0] === 't' ? 't-' : ''}${id}--${part}--${line}`;
 }
 function begin(o) { cur = { id: uid(), at: Date.now(), title: o.text.replace(/\s/g, '').slice(0, 28), mine: '', hint: '', chat: [], state: 'ask', ...o }; view = 'read'; }
 
