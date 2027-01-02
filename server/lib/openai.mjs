@@ -49,15 +49,15 @@ export function createUpstream(cfg) {
       req.end(data);
     });
   }
-  async function read(res, max = 96 * 1024 * 1024, ms = 300000) {
+  async function read(res, max = 96 * 1024 * 1024, ms = 300000, signal) {
     const box = []; let n = 0; const t = setTimeout(() => res.destroy(new Error('timeout')), ms);
     try { for await (const b of res) { n += b.length; if (n > max) { res.destroy(); throw new Error('too large'); } box.push(b); } }
-    catch { throw new Fail('upstream_error', 'the connection to OpenAI broke'); } finally { clearTimeout(t); }
+    catch { if (signal?.aborted) throw Object.assign(new Error('client gone'), { gone: true }); throw new Fail('upstream_error', 'the connection to OpenAI broke'); } finally { clearTimeout(t); }
     return Buffer.concat(box);
   }
   /** 整個回應是 JSON 的端點；非 2xx 會丟出對應的錯誤 */
   async function call(path, opt = {}) {
-    const start = Date.now(), res = await open(path, opt), b = await read(res, opt.max, Math.max(1000, (opt.wait ?? 120000) - (Date.now() - start)));
+    const start = Date.now(), res = await open(path, opt), b = await read(res, opt.max, Math.max(1000, (opt.wait ?? 120000) - (Date.now() - start)), opt.signal);
     if (res.statusCode < 200 || res.statusCode > 299) throw upstreamFail(res.statusCode, b.toString('utf8'), res.headers, opt.model);
     if (opt.raw) return { body: b, headers: res.headers };
     try { return JSON.parse(b.toString('utf8')); } catch { throw new Fail('upstream_error', 'OpenAI returned an unreadable answer'); }

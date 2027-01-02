@@ -45,6 +45,6 @@ export function createImages({ up, budget, media, now }) {
       const out = Buffer.from(String(r.data?.[0]?.b64_json ?? ''), 'base64'), type = sniff(out);
       if (!type.startsWith('image/')) fail('upstream_error', 'OpenAI returned no image');
       return await media.put(out, type);
-    } finally { note.usd = usd; await budget.settle(hold, { usd, task: 'image', model }); }
+    } finally { note.usd = usd; await budget.settle(hold, { usd, task: 'image', model }).catch(() => { note.booked = false; }); }
   }
 }

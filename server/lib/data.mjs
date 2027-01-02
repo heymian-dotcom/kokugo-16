@@ -45,8 +45,14 @@ export function dataRoutes(store) {
           if (o.op === 'merge' && !now.get(o.path)) fail('not_found', 'a document to merge into does not exist');
           now.set(o.path, o.op === 'delete' ? null : o.op === 'set' ? o.data : merge(now.get(o.path), o.data));
         }
+        let total = 0;
         for (const [path, data] of now) {
-          if (data && Buffer.byteLength(JSON.stringify(data)) > MAX) fail('too_large', 'a document is larger than 900 KB');
+          if (data) {
+            const bytes = Buffer.byteLength(JSON.stringify(data));
+            if (bytes > MAX) fail('too_large', 'a document is larger than 900 KB');
+            total += bytes;
+            if (total > 9 * 1024 * 1024) fail('too_large', 'batch data exceeds 9 MB');
+          }
           t.set(dataKey(path), data ? { path, rev, data } : { path, rev, gone: true });
         }
         t.set('meta/rev', { rev }); return { rev, ...(stale.size && { stale: [...stale] }) };

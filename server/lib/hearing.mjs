@@ -25,6 +25,6 @@ export function createHearing({ up, budget }) {
       const u = r.usage ?? {}; usd = hearingCost(Number.isFinite(u.seconds) ? u.seconds : Number.isFinite(u.input_tokens) ? u.input_tokens / 10 : guess); // 兩種 usage 形狀都接受，聲音每秒 10 個 token
       if (typeof r.text !== 'string') fail('upstream_error', 'OpenAI returned no transcript');
       return { text: r.text };
-    } finally { c.note.usd = usd; await budget.settle(hold, { usd, ...note }); }
+    } finally { c.note.usd = usd; await budget.settle(hold, { usd, ...note }).catch(() => { c.note.booked = false; }); }
   };
 }

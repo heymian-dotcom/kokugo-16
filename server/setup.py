@@ -53,7 +53,7 @@ APIS = (
 )
 # DESIGN.md 和網頁會用到的模型；缺了哪個，後端會改用同組其他模型。
 MODELS = (
-    ("教學和批改", ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra")),
+    ("教學和批改", ("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna")),
     ("朗讀", ("gpt-realtime-2.1", "gpt-realtime-2.1-mini", "gpt-audio-1.5")),
     ("聽寫", ("gpt-transcribe",)),
     ("即時語音課", ("gpt-live-1.2", "gpt-live-1.1")),
@@ -417,7 +417,7 @@ class Cloud:
                 raise failure(what, error)
             time.sleep(pause)
 
-    def wait(self, job, what):
+    def wait(self, job, what, ver="v1beta1"):
         """等 Firebase 的長工序完成。"""
         for turn in range(60):
             if job.get("done") or not job.get("name"):
@@ -425,7 +425,7 @@ class Cloud:
                     raise failure(what, json.dumps(job["error"], ensure_ascii=False))
                 return job.get("response") or {}
             time.sleep(min(1 + turn, 5))
-            job = self.rest("GET", FIREBASE + "v1beta1/" + job["name"], what=what)
+            job = self.rest("GET", FIREBASE + ver + "/" + job["name"], what=what)
         raise Stop(f"{what}：等了太久。{AGAIN}")
 
     def by_hand(self, problem, link, steps, test):
@@ -497,7 +497,7 @@ class Cloud:
                     "parent": home, "appNamespace": app["appId"], "webInput": {},
                     "firebaseAuthInput": {"googleSigninProviderMode": "PROVIDER_ENABLED", "googleSigninProviderConfig": {
                         "publicDisplayName": "Kokugo 16", "customerSupportEmail": me or mail}},
-                }, what="未能開啟 Google 登入"), "未能開啟 Google 登入")
+                }, what="未能開啟 Google 登入"), "未能開啟 Google 登入", ver="v1alpha")
             except Stop as e:
                 if e.kind == "login":
                     raise
@@ -649,11 +649,11 @@ class Cloud:
 
 
 def fingerprint():
-    """部署內容的指紋。相同就不用再建置，斷線後重跑會快得多。"""
+    """部署內容的指紋。只涵蓋 Docker 建置實際用到的檔案，相同就不用再建置。"""
     total = hashlib.sha256()
     for path in sorted(HERE.rglob("*")):
         name = path.relative_to(HERE).as_posix()
-        if path.is_file() and not re.search(r"^test/|(^|/)(node_modules|__pycache__)/|\.md$", name):
+        if path.is_file() and (name in ("Dockerfile", "package.json", "package-lock.json", "main.mjs") or name.startswith("lib/")):
             total.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     return total.hexdigest()[:20]
 
@@ -987,7 +987,7 @@ def change_claude(cloud, now):
     say("金鑰已存入 Secret Manager。之後不用再輸入，請讓這個畫面開着。\n")
     keep = cloud.versions(CLAUDE_KEY)[0]
     now = cloud.deploy(cloud.prepare())
-    if not cloud.check(now)["ready"]:
+    if not cloud.check(now)["ready"] and not now.env.get("OWNER_EMAIL"):
         cloud.invite(now)
     old = [v for v in cloud.versions(CLAUDE_KEY) if v != keep]
     for v in old:

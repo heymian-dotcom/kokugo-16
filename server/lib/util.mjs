@@ -8,7 +8,6 @@ export const same = (a, b) => timingSafeEqual(createHash('sha256').update(a).dig
 export const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 /** 使用者自訂的名稱（裝置、passkey）：去掉控制字元和換行，限長度 */
 export const label = (x, max = 60, or = '') => (typeof x === 'string' ? [...x.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()].slice(0, max).join('') : '') || or;
-export const sleep = (ms, signal) => new Promise(ok => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
 /** 同時最多 n 件，其餘排隊 */
 export function gate(n) {
   let busy = 0; const wait = [];

@@ -14,13 +14,13 @@ const VOICE = {
 const LIVE = { 'gpt-live-1.2': [0.05, 0.02], 'gpt-live-1.1': [0.05, 0] }; // 每分鐘：聲音、開鏡頭時另加
 const IMAGE = { 'gpt-image-2.6-sunburst': [5, 8, 30], 'gpt-image-2.6-flare': [5, 8, 30] }; // 文字入、圖入、圖出
 const HEARING = 0.0045; // gpt-transcribe 每分鐘
-const TIER = { default: 1, auto: 1, fast: 2, priority: 2, flex: 0.5, ultrafast: 6 };
+export const TIER = { default: 1, auto: 1, fast: 2, priority: 2, flex: 0.5, ultrafast: 6 };
 const SEARCH = 0.01;
 
 const top = rows => rows.reduce((a, r) => a.map((x, i) => Math.max(x, r[i])));
 const TOP = { s: top(Object.values(TEXT).map(v => v.s)), l: top(Object.values(TEXT).map(v => v.l)) };
 /** 不認得的模型按最貴一種計，寧可高估 */
-const pick = (table, model, or) => table[model] ?? or;
+const pick = (table, model, or) => (typeof model === 'string' && Object.hasOwn(table, model) ? table[model] : or);
 const n = x => (Number.isFinite(x) && x > 0 ? x : 0);
 
 /** r 是 Responses 的 response 物件；沒有 usage 時回傳 null */
@@ -29,7 +29,8 @@ export function textCost(model, r) {
   const d = u.input_tokens_details ?? {}, c = n(d.cached_tokens), w = n(d.cache_write_tokens), w12 = Math.min(w, n(d.cache_write_tokens_details?.ttl_12h_tokens));
   const p = pick(TEXT, model, TOP), [pi, pc, p30, p12, po] = u.input_tokens > 272000 ? p.l : p.s;
   const tok = n(u.input_tokens - c - w) * pi + c * pc + (w - w12) * p30 + w12 * p12 + n(u.output_tokens) * po;
-  return tok / 1e6 * (TIER[r.service_tier] ?? 2) + n(r.tool_usage?.web_search?.num_requests) * SEARCH;
+  const mult = r.service_tier === undefined || r.service_tier === null ? 1 : (typeof r.service_tier === 'string' && Object.hasOwn(TIER, r.service_tier) ? TIER[r.service_tier] : 2);
+  return tok / 1e6 * mult + n(r.tool_usage?.web_search?.num_requests) * SEARCH;
 }
 /** 送出前的估算 */
 export const textGuess = (model, input, output, tier) => textCost(model, { usage: { input_tokens: input, output_tokens: output }, service_tier: tier === 'auto' ? 'default' : tier ?? 'default' });

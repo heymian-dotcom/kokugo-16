@@ -70,10 +70,10 @@ OpenAI 的[支援地區名單](https://developers.openai.com/api/docs/supported-
 - 借用或共用的電腦，用完到「登入與安全」選「登出並清走本機記錄」。只按「登出」的話，學習記錄仍留在該瀏覽器。
 - 見到不認得的登入記錄，馬上登出所有裝置，再檢查 Google 帳戶。
 - Firebase 的網頁設定（`apiKey`、`authDomain`）是公開的識別資料，不是秘密；准不准入由後端核對電郵決定。擁有者的電郵只存放在你自己的 Cloud Run 環境變數，不在這個儲存庫，亦不會在公開的狀態頁出現。
-- 在建立的服務帳戶之中，負責運行的一個只能讀寫 `kokugo` 資料庫、一個儲存空間和兩項秘密。
+- 在建立的服務帳戶之中，負責運行的一個只能讀寫 `kokugo` 資料庫、一個儲存空間和兩至三項秘密（含可選的 Claude 金鑰）。
 
 ## 停用
 
-在 [Cloud Run](https://console.cloud.google.com/run) 刪除服務 `kokugo-ai`，AI 就會停用，學習記錄仍然保留。重新貼上安裝指令可以恢復。要連資料一併刪除，再到控制台刪除 Firestore 的 `kokugo` 資料庫（先關閉刪除保護）、名稱以 `kokugo-ai-` 開頭的儲存空間，以及 Secret Manager 兩項 `kokugo-ai-` 秘密。
+在 [Cloud Run](https://console.cloud.google.com/run) 刪除服務 `kokugo-ai`，AI 就會停用，學習記錄仍然保留。重新貼上安裝指令可以恢復。要連資料一併刪除，再到控制台刪除 Firestore 的 `kokugo` 資料庫（先關閉刪除保護）、名稱以 `kokugo-ai-` 開頭的儲存空間，以及 Secret Manager 內全部 `kokugo-ai-` 秘密（`openai`、`secret`，以及如有加入的 `anthropic`）。
 
 維護者請看 [DESIGN.md](DESIGN.md) 和 [FEATURES.md](FEATURES.md)。測試：在 `server/` 執行 `npm test`、`npm run e2e`、`npm run test:pages` 和 `python3 test/test_setup.py`。

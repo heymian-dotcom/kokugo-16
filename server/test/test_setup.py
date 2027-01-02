@@ -116,7 +116,7 @@ class Web(BaseHTTPRequestHandler):
                 return self.reply(403, {"error": {"code": 403, "details": [{"detail": "x" * 400 + "Firebase Tos Not Accepted"}]}})
             fb["added"] = True
             return self.reply(200, {"name": "operations/1"})
-        if what.startswith("GET firebase/v1beta1/operations/"):
+        if what.startswith(("GET firebase/v1beta1/operations/", "GET firebase/v1alpha/operations/")):
             return self.reply(200, {"done": True, "response": fb["apps"][-1] if path.endswith("/2") else {}})
         assert fb["added"], what
         if what == f"GET firebase/v1beta1/{home}/webApps?pageSize=100":
