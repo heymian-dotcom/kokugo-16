@@ -25,9 +25,12 @@ function settings() {
     </div><div class="type-row"><span>注音</span><span class="ruby-control"></span></div>`;
 }
 let current, pending;
+const STAY = 3000; // 短文打開多久才算讀過；即開即走的不算
 const vertical = b => b.classList.contains('v');
 const extent = b => Math.max(0, vertical(b) ? b.scrollWidth - b.clientWidth : b.scrollHeight - b.clientHeight);
 const offset = b => Math.max(0, Math.min(extent(b), vertical(b) ? -b.scrollLeft : b.scrollTop));
+/** 已在末尾。scrollWidth 是取整的，實際可以差一兩個像素，短文尤其明顯（只可捲 8px 時會停在 88%） */
+const ended = b => extent(b) - offset(b) < 2;
 const move = (b, x) => { if (vertical(b)) b.scrollLeft = -x; else b.scrollTop = x; };
 // 二分找第一個可見詞。字級、行距和直橫排改變後仍然回到同一個詞。
 function anchor(b) {
@@ -38,7 +41,8 @@ function anchor(b) {
     if (vertical(b) ? rect.left >= r.right - 2 : rect.bottom <= r.top + 2) lo = mid + 1;
     else hi = mid;
   }
-  return { x: max ? +(pos / max).toFixed(5) : 0, token: lo };
+  // 一頁放得下的短文 x 是 0：之後放大字級，要由篇首讀起，不可以跳到篇末
+  return { x: max < 2 ? 0 : ended(b) ? 1 : +(pos / max).toFixed(5), token: lo };
 }
 function restore(b, p) {
   if (!p) return;
@@ -52,9 +56,9 @@ function restore(b, p) {
 function save(c) {
   if (!c?.key || !c.b.isConnected) return;
   const prev = store.prog[c.key] || {}, read = { ...prev.read }, p = anchor(c.b);
-  if (p.x > .99) read[c.part] = 1;
+  if (p.x > .99 || c.stayed) read[c.part] = 1;
   if (prev.part != null && prev.part < c.part) read[prev.part] = 1;
-  if (prev.part !== c.part || p.x !== prev.x || p.token !== prev.token) saveItem('prog', c.key, { ...prev, ...p, part: c.part, read });
+  if (prev.part !== c.part || p.x !== prev.x || p.token !== prev.token || read[c.part] && !prev.read?.[c.part]) saveItem('prog', c.key, { ...prev, ...p, part: c.part, read });
 }
 // 注音會把某幾欄撐寬（尤其是 WebKit）。依實際字框找頁尾，而非假定每欄等寬。
 function trimEdge(c) {
@@ -76,7 +80,7 @@ function trimEdge(c) {
 }
 function refresh(c) {
   const { b, frame } = c, max = extent(b), x = offset(b);
-  const pct = Math.round(max ? x / max * 100 : 100);
+  const pct = ended(b) ? 100 : Math.round(x / max * 100);
   $('.percent',frame).textContent = pct + '%';
   $('.seek',frame).value = max ? Math.round(x / max * 1000) : 1000;
   $('.seek',frame).disabled = !max;
@@ -85,6 +89,9 @@ function refresh(c) {
   $('.next',frame).disabled = x >= max - 1;
   $('.points',frame).textContent = Math.round(parseFloat(getComputedStyle(b).fontSize)) + ' px';
   c.spot = anchor(b); trimEdge(c);
+  // 一頁放得下的短文不用捲動，所以改為看有沒有停留。放大字級後要捲動，就照平常計
+  if (max >= 2) { clearTimeout(c.stay); c.stay = 0; }
+  else if (c.key && !c.stayed) c.stay ||= setTimeout(() => { c.stayed = true; save(c); }, STAY);
 }
 function focus(c, open, menu = false) {
   const { b, frame } = c, spot = anchor(b);
@@ -118,7 +125,7 @@ export function unmountReader(clear = false) {
     const c = current;
     save(c);
     pending = { koten:c.koten, title:c.title, id:c.id, part:c.part, spot:c.spot, open:c.frame.classList.contains('focused'), menu:!$('.type-panel',c.frame).hidden };
-    clearTimeout(c.timer); c.observer.disconnect(); c.ac.abort(); release(); current = null;
+    clearTimeout(c.timer); clearTimeout(c.stay); c.observer.disconnect(); c.ac.abort(); release(); current = null;
   }
   if (clear) pending = null;
 }

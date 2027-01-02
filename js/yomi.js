@@ -11,6 +11,7 @@ import { tokenize } from './tok.js';
 //   4 多音詞：只在「作者注過讀音」時換（人気〔ひとけ〕、私〔わたくし〕、開〔あ〕く）。
 //     自動注音的多音詞不換：分詞程式不看文意，每次都給同一個讀法，強行照讀反而會把模型本來讀得對的讀錯。
 //     例外是自動注音和程式平日給的不同：那是由作者在別處的注音帶過來的，照樣換
+//     編輯核對過的讀音（課文檔的 fix，例如 大身〔おおみ〕、三間〔さんげん〕）就是因為會讀錯才補上，一律換
 //   5 其餘（作者為小學生逐字注音、但不會讀錯的）→ 留漢字
 // 舊假名的課文（地獄変、富嶽百景……）先改成現代假名；文語文的古文課有 yomi 欄（現代發音），直接用它。
 // 本站的注音寫法：{漢字:かな} 是作者注，{漢字;かな} 是自動注。
@@ -44,7 +45,7 @@ function readings(c) {
 }
 const memo = new Map();
 export function made(b, r) {
-  const key = b + '|' + r; if (memo.has(key)) return memo.get(key); const C = [...b], h = toHira(r).replace(/ー/g, '');
+  const key = b + '|' + r; if (memo.has(key)) return memo.get(key); if (!KM) return false; /* 漢字表未載入時判斷不到，不可以記下來，否則之後一直當作「拼不出」 */ const C = [...b], h = toHira(r).replace(/ー/g, '');
   const go = (i, at) => {
     if (i === C.length) return at === h.length; const c = C[i] === '々' ? C[i - 1] : C[i] === 'ヶ' || C[i] === 'ケ' ? 'が' : C[i]; if (!c) return false;
     if (!hasKanji(c) || c === 'が') return h.startsWith(toHira(c), at) && go(i + 1, at + 1);
@@ -127,16 +128,16 @@ export function needKana(b, r, { own, name, after = '', hint } = {}) {
 /** 換了之後會和前後的假名連成同一個音而斷錯詞（母は → ははは），而且漢字本來就會讀，就不換 */
 const clump = (r, prev, next, ok) => ok && (next === r.at(-1) || prev === r[0]);
 /**
- * tokens：課文檔一段的 p[2]（字串或 [寫法, 字典編號]）。v：課文檔的 v（編號 → 詞條）；hist：舊假名；hint：作者注過的「漢字|かな」。
+ * tokens：課文檔一段的 p[2]（字串或 [寫法, 字典編號]）。v：課文檔的 v（編號 → 詞條）；hist：舊假名；hint：作者注過的「漢字|かな」；fix：編輯核對過、一定要照讀的「漢字|かな」。
  * → 交給朗讀模型的文字；pieces：改為傳回 [[文字, 讀音, 是不是留了漢字]…]
  */
-export function sayTokens(tokens, { v = {}, hist = false, hint, pieces = false } = {}) {
+export function sayTokens(tokens, { v = {}, hist = false, hint, fix, pieces = false } = {}) {
   const whole = tokens.map(t => typeof t === 'string' ? t : t[0]).join(''), swap = []; let out = '', at = 0; const now = s => s.replace(/[\ue000-\uf8ff]/g, '');
   for (const t of tokens) {
     const m = typeof t === 'string' ? t : t[0], id = typeof t === 'string' ? null : t[1], lemma = id && v[id]?.[1] || ''; let i = 0;
     for (const x of m.matchAll(SEG)) {
       out += m.slice(i, x.index); i = x.index + x[0].length; const own = x[2] === ':', b = x[1], r = ruby1(b, x[3], lemma, hist), after = bareOf(whole.slice(at + i)).slice(0, 8), prev = now(out).at(-1) || '';
-      const need = needKana(b, r, { own, name: id == null, after, hint }) && !clump(r, prev, after[0], made(b, r) && [...b].every(easy)); if (need || pieces) { out += String.fromCharCode(0xe000 + swap.length % 6000); swap.push([b, r, need]); } out += b; // 先留着漢字：改舊假名時要看前面是甚麼字
+      const need = fix?.has(b + '|' + toHira(r)) || needKana(b, r, { own, name: id == null, after, hint }) && !clump(r, prev, after[0], made(b, r) && [...b].every(easy)); if (need || pieces) { out += String.fromCharCode(0xe000 + swap.length % 6000); swap.push([b, r, need]); } out += b; // 先留着漢字：改舊假名時要看前面是甚麼字
     }
     out += m.slice(i); at += m.length;
   }
@@ -156,7 +157,7 @@ const same = s => toHira(s).replace(/[^ぁ-ゖ]/g, '').replace(/[はへをぢづ
  * 現代化之後仍然寫成「は」「へ」的，是助詞還是詞的一部分（くるはせ、おはす、さすらへ）。p：前面的字，n：後面的字，kj：緊接在漢字的詞之後
  * 後面接否定、使役、被動的詞尾，就是動詞；認不出的當作助詞
  */
-const INNER = { は: (p, n) => /[ぁ-ゖ]$/.test(p) && (/^(?:[ずぬでばじ]|せ[てたらさぬず給、。]|す[るれべ、。]|し[きくけまうゅてたつむ、。]|れ[てぬたずけむんば給、。]|[むん](?:[とかも、。」]|こと)|ま[しほ])/.test(n) || /い$/.test(p) && /^(?:く|けな)/.test(n) || /[おかや]$/.test(p) && /^[らりるれ]/.test(n)), へ: (p, n, kj) => kj ? /(?:たま|そうら|さぶら)$/.test(p) || /^[ばどてたりるずざけむん]/.test(n) : /[ぁ-ゖ]$/.test(p) && !/(?:こ|なた|ちら|もと|かた|ほど|うち|そと|うえ|まえ|ひと|くに|さと|の|に|と|で|まで|は)$/.test(p) };
+const INNER = { は: (p, n) => /[ぁ-ゖ]$/.test(p) && (/^(?:[ずぬでばじ]|ざ[りるれ]|せ[てたらさぬず給、。]|す[るれべ、。]|し[きくけまうゅてたつむ、。]|れ[てぬたずけむんば給、。]|[むん](?:[とかも、。」]|こと)|ま[しほ])/.test(n) || /い$/.test(p) && /^(?:く|けな)/.test(n) || /[おかや]$/.test(p) && /^[らりるれ]/.test(n)), へ: (p, n, kj) => kj ? /(?:たま|そうら|さぶら)$/.test(p) || /^[ばどてたりるずざけむん]/.test(n) : /[ぁ-ゖ]$/.test(p) && !/(?:こ|なた|ちら|もと|かた|ほど|うち|そと|うえ|まえ|ひと|くに|さと|の|に|と|で|まで|は)$/.test(p) };
 /**
  * 古文一行。全部假名的 yomi 讀起來平板，助詞又寫成「お」「わ」，模型斷不了詞。所以以「改成現代假名、留下好讀的漢字」的一版做底，
  * 逐個音和 yomi 對齊：讀音一樣的照留，只有讀得不同的一截才換成 yomi 的假名；助詞照原文寫「は」「へ」「を」。兩邊差得太遠才整句用 yomi。
@@ -174,7 +175,8 @@ export function kotenSay(ja, yomi) {
   for (let n = 0; n < U.length; n++) {
     const u = U[n]; if (!u.r) { o += u.o; continue; }
     if (bad.has(n)) { let e = n; while (bad.has(e + 1)) e++; let k = e + 1; while (k < U.length && !(U[k].r && first.has(k) && !bad.has(k))) k++; const to = k < U.length ? first.get(k) : Y.length; put(Y.slice(at, to).join(''), at); at = to; n = e; continue; } // 相連的幾個都不同，就由前一個對得上的音，換到下一個對得上的音
-    const y = Y[at], from = at; at = last.get(n); if (!u.k) { put(u.o, from); continue; }
+    const y = Y[at], from = at; at = last.get(n); if (!u.k) { put(/[^ぁ-ゖ]/.test(u.o) ? u.o : Y.slice(from, at).join(''), from); continue; } // 換成假名的詞照 yomi（ひとへばかま → ひとえばかま）
+    if (u.o === 'わ' && y === 'は' || u.o === 'え' && y === 'へ') { put(y, from); continue; } // 改現代假名時改過了頭：「行来に・はかり」不是「にわか」
     const p = o.slice(-3), q = U.slice(n + 1, n + 4).map(x => x.o).join(''), inside = 'はへ'.includes(u.o) && 'わえ'.includes(y) && INNER[u.o](p, q, n > 0 && !U[n - 1].k) || u.o === 'を' && !/[ぁ-ゖァ-ヶ一-龯々」』]$/.test(p); put(inside ? y : u.o, from);
   } return tidy(o);
 }
@@ -213,7 +215,7 @@ export const ownOf = (docs, S = new Set()) => { for (const d of docs) for (const
  */
 export function linesOf(d, { hist, hint } = {}) {
   let all = d.p.map(p => p && p[0] !== 't' && p[0] !== 'i' ? p[2].map(t => typeof t === 'string' ? t : t[0]).join('') : '').join(''); const plain = bareOf(all), kata = (plain.match(/[ァ-ヶ]/g) || []).length > 12 * (plain.match(/[ぁ-ゖ]/g) || []).length + 20; // 全篇片假名（雨ニモマケズ）：改成平假名，語調才自然
-  const hira = s => kata ? toHira(s) : s; if (kata) all = toHira(all); hist ??= kata || isHist(all); const by = []; let n = 0, para = 0; const add = (t, head) => { (by[n] ||= { n, para, toks: [], head }).toks.push(t); };
+  const hira = s => kata ? toHira(s) : s; if (kata) all = toHira(all); hist ??= kata || isHist(all); const fix = d.fix && new Set(d.fix), by = []; let n = 0, para = 0; const add = (t, head) => { (by[n] ||= { n, para, toks: [], head }).toks.push(t); };
   for (const p of d.p) {
     if (!p || p[0] === 't' || p[0] === 'i') continue; const head = p[0] === 'h';
     for (const t of p[2]) if (typeof t === 'string') for (const c of t.match(CHUNK) || [t]) { add(c, head); if (ENDS.test(c)) n++; } else add(t, head);
@@ -221,6 +223,6 @@ export function linesOf(d, { hist, hint } = {}) {
   }
   return by.filter(Boolean).map(l => {
     const m = l.toks.map(t => typeof t === 'string' ? t : t[0]).join(''), read = hira(m), T = kata ? l.toks.map(t => typeof t === 'string' ? hira(t) : [hira(t[0]), t[1]]) : l.toks;
-    return { ...l, plain: bareOf(m).trim(), kana: toHira(hist ? modernKana(odori(read)).replace(SEG, (_, b, k, r) => ruby1(b, r)) : kanaOf(odori(read))).trim(), say: sayTokens(T, { v: d.v, hist, hint }) };
+    return { ...l, plain: bareOf(m).trim(), kana: toHira(hist ? modernKana(odori(read)).replace(SEG, (_, b, k, r) => ruby1(b, r)) : kanaOf(odori(read))).trim(), say: sayTokens(T, { v: d.v, hist, hint, fix }) };
   }).filter(l => /[ぁ-ヿ一-龯々A-Za-z0-9０-９]/.test(l.plain));
 }

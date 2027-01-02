@@ -1,5 +1,5 @@
 import { $, html, raw, toast, uid, ago } from './dom.js';
-import { store } from './store.js';
+import { store, textNow } from './store.js';
 import { book, go, live } from './live.js';
 import { cloud } from './cloud.js';
 import { claudeReady, hasClaude } from './oai.js';
@@ -89,7 +89,7 @@ const page = {
   async enter(arg) {
     const id = arg.startsWith('open-') && arg.slice(5); if (id && S?.id === id) { view = 'stage'; return; } msg = '';
     if (id) { const d = await getWork('taidan', id); if (d && book.text[d.tid]) { work.stop(); S = { ...d, id }; view = 'stage'; return; } toast('找不到這一場'); }
-    T = book.text[arg] || book.text[book.unit[arg]?.text] || null; ready = await claudeReady(); view = T && ready ? 'setup' : 'home'; if (view === 'home') L = await listWork('taidan');
+    T = book.text[arg] || book.text[textNow(book.unit[arg])] || null; ready = await claudeReady(); view = T && ready ? 'setup' : 'home'; if (view === 'home') L = await listWork('taidan');
   },
   render: () => html`<div class="band"><div class="in" style="max-width:${view === 'stage' ? 1080 : 860}px">${VIEW[view]()}</div></div>`,
   leave() { if (!cloud.in) { work.stop(); S = T = null; L = []; view = 'home'; } }, // 離開這一頁照樣做

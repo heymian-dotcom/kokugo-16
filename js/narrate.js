@@ -1,6 +1,6 @@
 import { $, $$, html, raw, put, toast, ago, hash } from './dom.js';
 import { store, tally } from './store.js';
-import { book, load, unitFull } from './live.js';
+import { book, load, unitFull, textsOf } from './live.js';
 import { cloud, onCloud } from './cloud.js';
 import { respond, aiMessage, tryAgain } from './oai.js';
 import { DATA } from './ai.js';
@@ -8,7 +8,7 @@ import { delBtn, errBox, twice } from './ai-kit.js';
 import { cureLink } from './ai-ui.js';
 import { play, stop, pause, resume, seek, setRate, unlock, onHand, onPlayer, playing } from './player.js';
 import { hush } from './voice.js';
-import { kyo, firstSeen } from './reader.js';
+import { kyo, firstSeen, shown } from './reader.js';
 import { linesOf, ownOf, ownWords, sayPlain, sayTokens, yomiReady, isHist, bareOf, namesFrom, kotenSay } from './yomi.js';
 import { allHere, toItems, download, packs, dropPack, ready, mb, storeMsg, deviceSay } from './offline.js';
 import { saveWork, getWork } from './karte-core.js';
@@ -121,7 +121,7 @@ export async function textLines(id, part) { const { D, hint } = await textDocs(i
 /** 畫面上的課文是哪一篇 */
 function where() {
   let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch { /* 照原文 */ } const part = +(($('#part') || $('#tpart'))?.value || 0), id = h.slice(2).split('--')[0], u = h.startsWith('u-') && book.unit[id], t = h.startsWith('t-') && book.text[id];
-  if (u) return u.text && $('#txt') ? { text: u.text, part, y: u.y } : { y: u.y }; return t && $('#txt') ? { text: t.id, part, lib: true, y: t.g < 7 ? 'e' + t.g : 'j1' } : {};
+  if (u) { const L = textsOf(u), now = shown()?.id; return L.length && $('#txt') ? { text: L.includes(now) ? now : u.text, part, y: u.y } : { y: u.y }; } return t && $('#txt') ? { text: t.id, part, lib: true, y: t.g < 7 ? 'e' + t.g : 'j1' } : {};
 }
 /** 沒有課文檔的頁（古文、貼文、講義例句）：由畫面讀回注音 */
 function domLines() {
@@ -200,12 +200,12 @@ async function drama(on) {
 
 // —— 一課的板書、発問、語句，一張試卷 ——
 /** 板書、発問沒有注音：先照本文作者注過的讀法，人名再蓋過去 */
-const namesOf = async m => { if (!book.text[m.text]) return new Map(); const { D } = await textDocs(m.text); return new Map([...ownWords(D), ...namesFrom(D)]); };
+const namesOf = async m => { const L = textsOf(m); if (!L.length) return new Map(); const D = (await Promise.all(L.map(textDocs))).flatMap(x => x.D); return new Map([...ownWords(D), ...namesFrom(D)]); };
 const JA = /[ぁ-ヿ一-龯]/;
 export async function lessonScript(id) {
   const m = book.unit[id], u = await unitFull(id); await yomiReady(); const hint = await namesOf(m).catch(() => new Map()), secs = [], T = s => sayPlain(s, { hint });
   const make = async (k, name, list) => { const lines = []; for (const x of list) { if (!x || !x.wait && !JA.test(x.show)) continue; lines.push({ n: lines.length, ...x, say: x.wait ? '' : x.say || (x.lang === 'zh' ? x.show : await T(x.show)) }); } if (lines.some(l => l.say)) secs.push({ k, name, lines }); };
-  if (m.mode === 'full') for (let i = 0; i < book.text[m.text].parts.length; i++) secs.push({ k: 'p' + i, name: book.text[m.text].parts.length > 1 ? `本文 ${i + 1}` : '本文', text: [m.text, i], lines: (await textLines(m.text, i)).map(l => ({ ...l, show: l.plain })) });
+  if (m.mode === 'full') for (const [w, id] of textsOf(m).entries()) for (let i = 0, n = book.text[id].parts.length; i < n; i++) secs.push({ k: w ? `t${w}p${i}` : 'p' + i, name: (w ? book.text[id].title : '本文') + (n > 1 ? ` ${i + 1}` : ''), text: [id, i], lines: (await textLines(id, i)).map(l => ({ ...l, show: l.plain })) });
   if (m.mode === 'koten') await make('p0', '本文', u.text.flatMap(t => t.ja.map((l, i) => ({ show: bareOf(l), say: t.yomi[i] && kotenSay(l, t.yomi[i]), koten: true }))).filter(l => l.say && l.show.trim()));
   if (m.mode === 'lesson') await make('p0', '例句', u.lesson.flatMap(s => (s.ex || []).flatMap(([j, z]) => [{ show: j }, { show: z, lang: 'zh' }])));
   if (m.mode === 'write') await make('p0', '範文', u.write.model.split('\n').flatMap(p => p.match(/[^。！？]+[。！？]*」?/g) || []).map(show => ({ show })));

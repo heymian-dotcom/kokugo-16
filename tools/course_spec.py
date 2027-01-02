@@ -1,3 +1,4 @@
+# 本文id が二つあるときは「shayo,joseito」のように並べる（最初が主、あとは also。課の中で切り替えて読む）
 # 年, 番号, 題, 作者, 種別, 方式(full=全文 koten=短い原文+訳 guide=著作権保護中の案内 lesson=ことばの授業 write=書く), 本文id, 時期, 教科書での扱い
 Y=[('e1','小学一年生',1),('e2','小学二年生',2),('e3','小学三年生',3),('e4','小学四年生',4),('e5','小学五年生',5),('e6','小学六年生',6),
 ('j1','中学一年生',7),('j2','中学二年生',8),('j3','中学三年生',9),('h1','高校一年生',10),('h2','高校二年生',11),('h3','高校三年生',12),
@@ -46,7 +47,7 @@ e4|tebukuro|手ぶくろを 買いに|新美南吉|物語|full|tebukuro|2月|光
 e4|shinbun|新聞・お礼の手紙を 書こう||書く|write||6月|光村4年上「新聞を作ろう」「お礼の気持ちを伝えよう」
 e5|naritachi|漢字の成り立ち・同じ読み方の漢字||漢字|lesson||4月|光村5年「漢字の成り立ち」「同じ読み方の漢字」
 e5|keigo|敬語||言語|lesson||6月|光村5年「敬語」
-e5|koten1|古典の世界（一）|竹取物語・平家物語・徒然草・おくのほそ道|古文|koten||6月|光村5年「古典の世界（一）」
+e5|koten1|古典の世界（一）|竹取物語・平家物語・方丈記・徒然草・おくのほそ道|古文|koten||6月|光村5年「古典の世界（一）」
 e5|chumon|注文の多い料理店|宮沢賢治|物語|full|chumon|10月|東京書籍5年などで読まれてきた
 e5|urashima|浦島太郎|楠山正雄|昔話|full|urashima|11月|光村5年に「浦島太郎――『御伽草子』より」あり。ここでは楠山正雄の再話を収録
 e5|wago|和語・漢語・外来語、方言と共通語||言語|lesson||11月|光村5年
@@ -103,7 +104,7 @@ j3|hihyo|批評文と入試作文||書く|write||12月|光村3年「多角的に
 h1|rashomon|羅生門|芥川龍之介|小説|full|rashomon|5月|言語文化・全社
 h1|yume|夢十夜|夏目漱石|小説|full|yumejuya|11月|言語文化（東書・三省堂・大修館・筑摩・数研）
 h1|mizu|水の東西|山崎正和|評論|guide||4月|現代の国語（第一学習社ほか）
-h1|kagami|鏡|村上春樹|小説|guide||7月|現代の国語・国語総合の教科書に掲載
+h1|kagami|鏡|村上春樹|小説|guide||7月|言語文化（東書ほか）・現代の国語（第一）
 h1|chigo|児のそら寝（宇治拾遺物語）||古文|koten||4月|言語文化の古文入門（三省堂ほか）
 h1|ise|伊勢物語 芥川・東下り・筒井筒||古文|koten||9月|言語文化（三省堂・東書）
 h1|hojoki|方丈記 ゆく河の流れ|鴨長明|古文|koten||10月|言語文化（大修館）
@@ -114,6 +115,7 @@ h1|kanbun1|漢文入門 漁夫の利・推敲|戦国策ほか|漢文|koten||6月
 h1|toshi|唐詩 静夜思・江雪・黄鶴楼|李白・柳宗元ほか|漢文|koten||10月|言語文化（大修館・東書・筑摩）
 h1|cement|セメント樽の中の手紙|葉山嘉樹|小説|full|cement|12月|言語文化（大修館）
 h1|circus|サーカス・冬が来た|中原中也・高村光太郎|詩|koten||12月|言語文化（三省堂・東書）
+h1|jitsuyo|実用的な文章を読む・書く||実用文|lesson||9月|現代の国語（学習指導要領の「実用的な文章」）
 h1|youyaku|現代の国語 要約と論証||書く|write||通年|現代の国語
 h2|sangetsu|山月記|中島敦|小説|full|sangetsuki|4月|文学国語・全社
 h2|kokoro|こころ|夏目漱石|小説|full|kokoro|10月|文学国語・全社（教科書は「下 先生と遺書」の抜粋。ここでは全文）
@@ -130,15 +132,17 @@ h2|gendai|現代作家を読む 小川洋子・川上弘美・江國香織|小�
 h2|ramune|ラムネ氏のこと|坂口安吾|随筆|full|ramune|12月|高校国語で長く読まれてきた随筆
 h3|maihime|舞姫|森鴎外|小説|full|maihime|4月|文学国語
 h3|remon|檸檬|梶井基次郎|小説|full|remon|6月|文学国語（東書・三省堂・大修館ほか）
+h3|takekurabe|たけくらべ|樋口一葉|小説|koten||6月|文学国語で採る教科書がある（雨の日の場面など）
 h3|inei|陰翳礼讃|谷崎潤一郎|随筆|full|inei|7月|文学国語（大修館・三省堂・筑摩ほか）
 h3|kaika|現代日本の開化|夏目漱石|評論|full|kaika|9月|論理国語（筑摩）
 h3|natsu|夏の花|原民喜|小説|full|natsunohana|8月|文学国語（三省堂）
 h3|shikan|日本文化私観|坂口安吾|評論|full|shikan|10月|論理国語（桐原）・文学国語（筑摩）
 h3|komoro|小諸なる古城のほとり|島崎藤村|詩|koten||5月|文学国語（東書）
 h3|sarashina|更級日記・大鏡|菅原孝標女ほか|古文|koten||通年|古典探究・言語文化
+h3|edo|雨月物語 浅茅が宿|上田秋成|古文|koten||9月|古典探究の近世文学（複数の教科書が採る）
 h3|chogonka|長恨歌・桃花源記|白居易・陶淵明|漢文|koten||通年|古典探究
 h3|matsu|待つ|太宰治|小説|full|matsu|11月|高校国語で読まれてきた短編
-h3|kinosaki|城の崎にて|志賀直哉|小説|guide||10月|言語文化（東書・大修館・数研）
+h3|kinosaki|城の崎にて|志賀直哉|小説|guide||10月|言語文化（東書・明治書院・第一）。学校では高1が多い
 h3|kyotsu|大学入学共通テスト 国語の攻め方||入試|lesson||12月|2025年度から90分・大問5・200点
 h3|shoron|小論文||書く|write||11月|総合型選抜・国公立二次
 u1|guidance|国文科・日本語日本文学コースとは||ガイダンス|lesson||4月|各大学の履修要項
@@ -152,24 +156,26 @@ u1|jigoku|近代文学講読 「地獄変」|芥川龍之介|講読|full|jigoku|
 u1|haguruma|近代文学講読 「歯車」|芥川龍之介|講読|full|haguruma|後期|近代文学講読
 u2|nihongoshi|日本語史 音韻・仮名・係り結びの変化||日本語史|lesson||前期|日本語史
 u2|kuzushiji|書誌学と変体仮名||書誌学|lesson||前期|くずし字・書誌学
+u2|yugao|源氏物語「夕顔」講読 注釈をくらべる|紫式部|講読|koten||前期|中古文学講読
 u2|riron|文学理論 語り・焦点化・信頼できない語り手||理論|lesson||前期|文学理論
 u2|ningen|太宰治「人間失格」精読|太宰治|講読|full|ningen|前期|近代文学講読
-u2|shayo|太宰治「斜陽」と「女生徒」 女性一人称の語り|太宰治|講読|full|shayo|後期|近代文学講読
+u2|shayo|太宰治「斜陽」と「女生徒」 女性一人称の語り|太宰治|講読|full|shayo,joseito|後期|近代文学講読
 u2|viyon|太宰治「ヴィヨンの妻」|太宰治|講読|full|viyon|後期|近代文学講読
 u2|shunkin|谷崎潤一郎「春琴抄」|谷崎潤一郎|講読|full|shunkin|後期|近代文学講読
-u2|ango|坂口安吾「堕落論」「桜の森の満開の下」|坂口安吾|講読|full|sakuranomori|後期|近代文学講読
+u2|ango|坂口安吾「堕落論」「桜の森の満開の下」|坂口安吾|講読|full|sakuranomori,daraku|後期|近代文学講読
 u2|ginga|宮沢賢治「銀河鉄道の夜」と本文研究|宮沢賢治|講読|full|ginga|後期|本文批判
 u3|sengo|戦後文学から現代文学へ||特殊講義|lesson||前期|現代文学史
 u3|haruki1|村上春樹ゼミⅠ 初期三部作と「僕」の文体|村上春樹|演習|guide||前期|現代文学演習
 u3|haruki2|村上春樹ゼミⅡ 『ノルウェイの森』から『海辺のカフカ』へ|村上春樹|演習|guide||前期|現代文学演習
 u3|haruki3|村上春樹ゼミⅢ 短編を読む|村上春樹|演習|guide||後期|現代文学演習
-u3|ranpo|ミステリー史Ⅰ 江戸川乱歩「二銭銅貨」「Ｄ坂の殺人事件」|江戸川乱歩|講読|full|dzaka|前期|ミステリー論
+u3|ranpo|ミステリー史Ⅰ 江戸川乱歩「二銭銅貨」「Ｄ坂の殺人事件」|江戸川乱歩|講読|full|dzaka,nisen|前期|ミステリー論
 u3|shinri|ミステリー史Ⅱ 倒叙の原点「心理試験」|江戸川乱歩|講読|full|shinri|前期|ミステリー論
 u3|keigo|東野圭吾ゼミ 『容疑者Xの献身』『白夜行』『悪意』|東野圭吾|演習|guide||後期|ミステリー論・大衆文学論
 u3|entame|宮部みゆき・伊坂幸太郎・湊かなえ|宮部みゆきほか|演習|guide||後期|大衆文学論
 u3|josei|現代の女性作家 小川洋子・川上弘美・川上未映子・村田沙耶香・今村夏子|小川洋子ほか|演習|guide||後期|現代文学演習
 u3|kyosho|戦後の巨匠 川端・三島・大江・安部・遠藤|川端康成ほか|特殊講義|guide||前期|現代文学史
 u3|buntai|文体練習 現代の文章を読む|（オリジナル練習文）|講読|full|buntai|通年|現代文講読（練習用の書き下ろし）
+u3|corpus|日本語学演習 コーパスで用例を調べる||日本語学演習|lesson||後期|日本語学演習・卒業論文の準備
 u4|theme|卒業論文Ⅰ テーマと先行研究||卒論|lesson||4月|卒業論文指導
 u4|kosei|卒業論文Ⅱ 構成・引用・注||卒論|write||9月|卒業論文指導
 u4|koto|卒業論文Ⅲ 口頭試問||卒論|write||1月|卒業論文審査
@@ -179,11 +185,34 @@ u4|kashi|歌詞の日本語 唱歌からJ-POPへ||特殊講義|lesson||後期|�
 u4|kyoiku|国語科教育法 授業をつくる側へ||教職|write||前期|国語科教育法
 u4|inshi|大学院入試 用語説明と論述||入試|write||9月|大学院入試
 '''
+# 図書室だけにある全文を、関連する課の「延伸閱讀」にも出す：課|課文id,…
+NEAR={t:k for k,ts in (l.split('|') for l in '''
+e1-momotaro|hanasaka
+e2-kyonen|denden
+e4-gon|kitsune,amedama
+e4-tebukuro|akarosoku
+j1-kumo|toshishun
+h1-rashomon|hana
+h3-kaika|kojin
+h3-remon|sakuranoki
+u1-haguruma|mikan
+u1-bungakushi2|kaze,kikai
+u2-shunkin|shisei
+u3-shinri|ningenisu,yaneura
+u3-entame|ameagaru,sonokido
+'''.split()) for t in ts.split(',')}
 UNITS=[]
 for l in U.strip().split('\n'):
     a=l.split('|'); assert len(a)==9,(len(a),l)
-    y,k,title,au,kind,mode,tx,when,tb=a; UNITS.append(dict(id=f'{y}-{k}',y=y,title=title,author=au,kind=kind,mode=mode,text=tx,when=when,tb=tb))
+    y,k,title,au,kind,mode,tx,when,tb=a; tx,*also=tx.split(','); UNITS.append(dict(id=f'{y}-{k}',y=y,title=title,author=au,kind=kind,mode=mode,text=tx,**({'also':also} if also else {}),when=when,tb=tb))
+def texts_of(u): return ([u['text']] if u['text'] else [])+u.get('also',[])
+# 課文 → 課。同じ本文を二つの課で使うときは先の課
+def unit_of():
+    use={}
+    for u in UNITS:
+        for t in texts_of(u): use.setdefault(t,u['id'])
+    return use
 if __name__=='__main__':
     import collections; print(len(UNITS),collections.Counter(u['mode'] for u in UNITS),collections.Counter(u['y'] for u in UNITS)); assert len({u['id'] for u in UNITS})==len(UNITS)
     from texts_spec import T
-    print('no text',[u['id'] for u in UNITS if u['mode']=='full' and u['text'] not in T]); print('unused',[t for t in T if t not in {u['text'] for u in UNITS}])
+    print('no text',[u['id'] for u in UNITS if u['mode']=='full' and not set(texts_of(u))<=set(T)]); print('unused',[t for t in T if t not in unit_of() and t not in NEAR])

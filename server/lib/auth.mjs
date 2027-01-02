@@ -187,7 +187,10 @@ export function createAuth({ cfg, store, now }) {
         event(s, 'passkey_removed', me.device); return { ok: true };
       }).finally(() => { brief = null; });
     },
-    sessionDelete: (me, id) => edit(me, s => { const h = Object.keys(s.sessions).find(k => s.sessions[k].id === id); if (!h) fail('not_found', 'no such session'); delete s.sessions[h]; event(s, 'session_removed', me.device); return { ok: true }; }),
+    // 和「登出所有裝置」一樣要先 reauth：否則拿着偷來的 token，逐部登出就可以把擁有者趕走
+    async sessionDelete(me, id) {
+      needFresh(me); return edit(me, s => { const h = Object.keys(s.sessions).find(k => s.sessions[k].id === id); if (!h) fail('not_found', 'no such session'); delete s.sessions[h]; event(s, 'session_removed', me.device); return { ok: true }; });
+    },
     async password(me, { password }) { needFresh(me); const pw = await makePassword(password); return edit(me, s => { if (!s.pw) fail('conflict', 'password login is not in use'); s.pw = pw; event(s, 'password_changed', me.device); return { ok: true }; }); },
     note: (me, kind) => edit(me, s => event(s, kind, me.device)),
   };

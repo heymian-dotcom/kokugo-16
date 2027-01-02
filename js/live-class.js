@@ -1,6 +1,6 @@
 import { $, $$, html, raw, put, toast, ago, uid, announce, day, mmss } from './dom.js';
-import { store, saveItem, tally } from './store.js';
-import { book, load, unitFull, unitsOf, live, go } from './live.js';
+import { store, saveItem, tally, textNow } from './store.js';
+import { book, load, unitFull, unitsOf, textsOf, live, go } from './live.js';
 import { cloud, getDoc, setDoc, onCloud } from './cloud.js';
 import { respond, aiMessage, models, pickPhoto, putMedia, dataURL } from './oai.js';
 import { body, rb, furiClass, fs, kyo } from './reader.js';
@@ -41,8 +41,8 @@ const WHY = { done: '', user: '', time: '到了時間，自動下課。', budget
 // —— 選課 ——
 const last = type => past.find(x => x.unit === meta?.id && (!type || x.data.type === type));
 
-async function useUnit(id) {
-  meta = book.unit[id] || null; u = meta ? await unitFull(id) : null; data = null; part = 0; if (meta?.mode === 'full') { const n = book.text[meta.text].parts.length; part = Math.min(n - 1, last()?.data.part ?? store.prog['t-' + meta.text]?.part ?? 0); data = await load(`texts/${meta.text}-${part}.json`); }
+async function useUnit(id, tid = '') {
+  meta = book.unit[id] || null; u = meta ? await unitFull(id) : null; data = null; part = 0; if (meta?.mode === 'full') { const id = tid || textNow(meta), x = last()?.data; meta = { ...meta, text: id }; part = Math.min(book.text[id].parts.length - 1, (x && (x.text || book.unit[meta.id].text) === id ? x.part : null) ?? store.prog['t-' + id]?.part ?? 0); data = await load(`texts/${id}-${part}.json`); } // 兩篇對讀的課：meta.text 是今日上的一篇
   readUp(); where();
 }
 /** 本文逐句，並在背景換上朗讀用的讀法。整篇的注音要一起看，長篇要多取幾個檔，所以不等它；接通老師之前才等（見 begin） */
@@ -61,7 +61,7 @@ function where() {
 const stepped = () => ['jugyo', 'hanashiai'].includes(set.type) && u?.flow?.length > 1;
 const plan = () => {
   const unit = meta ? { ...meta, ...u, meate: u.meate } : null, x = last(set.type)?.data || last()?.data, T = meta?.mode === 'full' ? book.text[meta.text] : null;
-  return { upto: meta && readUpto(meta.id, meta.mode === 'full' ? part : -1), type: set.type, y: y(), g: g(), yearName: book.year[y()]?.name || '', unit, lines, range: null, part: T?.parts.length > 1 ? T.parts[part][0] || `${part + 1}／${T.parts.length}` : '', step: stepped() && step >= 0 ? u.flow[step] : null, mins: mins(), speed: set.speed, wait: set.wait, voice: set.voice, help: set.help, call: cut(set.call, 12), topic: ['shimon', 'free'].includes(set.type) ? topic.trim() : '', recent: set.type === 'free' && !meta ? recent() : '', karte, last: meta && x?.rep?.next?.ja ? { next: x.rep.next.ja, redo: x.rep.next.redo } : null, today: jaDate(), kinds: KINDS };
+  return { upto: meta && readUpto(book.unit[meta.id].also ? meta.text : meta.id, meta.mode === 'full' ? part : -1), type: set.type, y: y(), g: g(), yearName: book.year[y()]?.name || '', unit, lines, range: null, part: [book.unit[meta?.id]?.also && `「${T.title}」`, T?.parts.length > 1 && (T.parts[part][0] || `${part + 1}／${T.parts.length}`)].filter(Boolean).join('　'), step: stepped() && step >= 0 ? u.flow[step] : null, mins: mins(), speed: set.speed, wait: set.wait, voice: set.voice, help: set.help, call: cut(set.call, 12), topic: ['shimon', 'free'].includes(set.type) ? topic.trim() : '', recent: set.type === 'free' && !meta ? recent() : '', karte, last: meta && x?.rep?.next?.ja ? { next: x.rep.next.ja, redo: x.rep.next.redo } : null, today: jaDate(), kinds: KINDS };
 };
 const recent = () => Object.entries(store.prog).filter(([k]) => k.startsWith('t-') && book.text[k.slice(2)]).sort((a, b) => (b[1].u || 0) - (a[1].u || 0)).slice(0, 3).map(([k]) => `「${book.text[k.slice(2)].title}」`).join('、');
 /** 太長的課文分開幾次上；音読每次十來句 */
@@ -81,6 +81,7 @@ function pickView() {
   <h2>怎樣上</h2><div role="radiogroup" aria-label="課型">${Object.entries(TYPES).map(([k, t]) => html`<button class="op" role="radio" aria-checked="${set.type === k}" data-act="live.kind" data-arg="${k}"><span><b lang="ja">${typeName(k, y())}</b><br><span class="note">${t.zh}</span></span></button>`)}</div>
   ${meta || free ? html`<h2>今日的範圍</h2>` : ''}<div class="lv-f">
   ${stepped() ? field('lv-step', '第幾時', html`<select id="lv-step" data-change="live.step">${opts([...u.flow.map((f, i) => [i, `${f.t}　${f.zh}`]), [-1, '全課重點（一次上完）']], step)}</select>`) : ''}
+  ${textsOf(book.unit[meta?.id]).length > 1 ? field('lv-work', '本文', html`<select id="lv-work" lang="ja" data-change="live.work">${opts(textsOf(book.unit[meta.id]).map(t => [t, book.text[t].title]), meta.text)}</select>`) : ''}
   ${T.length > 1 ? field('lv-part', '章節', html`<select id="lv-part" lang="ja" data-change="live.part">${opts(T.map((p, i) => [i, `${i + 1}／${T.length}　${p[0]}`]), part)}</select>`) : ''}
   ${long ? field('lv-rng', set.type === 'ondoku' ? '由哪一句讀起' : '這一節較長，分開上', html`<select id="lv-rng" lang="ja" data-change="live.rng">${opts(R.map((r, i) => [i, `${i + 1}／${R.length}　${r.t}…`]), rng)}</select>`) : ''}
   ${pick('lv-mins', '時間', [10, 15, 20, 30, 45].map(n => [n, n + ' 分鐘']), mins())}</div>
@@ -221,7 +222,7 @@ function tick(c) {
 const backup = c => { try { localStorage.setItem(SAVE, JSON.stringify(record(c, 'crash'))); } catch { /* 空間不足 */ } }, unbackup = () => { try { localStorage.removeItem(SAVE); } catch { /* 私密瀏覽 */ } };
 const readBackup = () => { try { const v = JSON.parse(localStorage.getItem(SAVE) || 'null'); return v?.turns && v.id ? v : null; } catch { return null; } };
 onCloud(() => { if (!cloud.in && !cloud.expired) { unbackup(); lost = null; past = []; karte = ''; R = null; } });
-const record = (c, why) => ({ id: c.id, at: c.at, title: c.plan.unit?.title || 'フリートーク', unit: c.plan.unit?.id || '', y: c.plan.y, type: c.plan.type, step: c.step, stepName: c.plan.step ? `${c.plan.step.t}　${c.plan.step.ja}` : '', part: c.part, rng: c.rng, mins: c.plan.mins, topic: c.plan.topic.slice(0, 2000), secs: Math.round(c.link.secs || c.link.ms / 1000), usd: +(c.link.usd || 0).toFixed(4), why, model: c.link.model, asked: c.asked, notes: c.notes, board: c.board, media: c.media, turns: c.link.log.filter(x => x.t.trim() || x.photo).map(x => ({ me: x.me ? 1 : 0, t: x.t.trim(), s: Math.round(x.s / 1000), ...(x.photo ? { photo: { ...x.photo, busy: false } } : {}) })), rep: null });
+const record = (c, why) => ({ id: c.id, at: c.at, title: c.plan.unit?.title || 'フリートーク', unit: c.plan.unit?.id || '', ...(book.unit[c.plan.unit?.id]?.also ? { text: c.plan.unit.text } : {}), y: c.plan.y, type: c.plan.type, step: c.step, stepName: c.plan.step ? `${c.plan.step.t}　${c.plan.step.ja}` : '', part: c.part, rng: c.rng, mins: c.plan.mins, topic: c.plan.topic.slice(0, 2000), secs: Math.round(c.link.secs || c.link.ms / 1000), usd: +(c.link.usd || 0).toFixed(4), why, model: c.link.model, asked: c.asked, notes: c.notes, board: c.board, media: c.media, turns: c.link.log.filter(x => x.t.trim() || x.photo).map(x => ({ me: x.me ? 1 : 0, t: x.t.trim(), s: Math.round(x.s / 1000), ...(x.photo ? { photo: { ...x.photo, busy: false } } : {}) })), rep: null });
 /** 收拾課室：計時器、螢幕鎖、樣式 */
 function out(c) { clearInterval(c.timer); clearInterval(c.bye); c.lock?.release?.().catch(() => {}); eye.srcObject = null; root.style.removeProperty('--lvh'); if (!C || C === c) document.body.classList.remove('in-class'); }
 const spoke = rec => rec.turns.filter(x => x.me && !x.photo).reduce((n, x) => n + x.t.length, 0);
@@ -243,14 +244,14 @@ async function write(r) {
     const m = book.unit[rec.unit], un = m ? { ...m, ...await unitFull(rec.unit) } : null, log = rec.turns.filter(x => x.t).map(x => ({ me: !!x.me, t: x.t })), p = { type: rec.type, y: rec.y, yearName: book.year[rec.y]?.name || '', unit: un, step: rec.stepName ? { t: rec.stepName, ja: '' } : null, secs: rec.secs, asked: rec.asked, notes: rec.notes, board: boardText(rec.board), log };
     const own = flat([...log.filter(x => x.me).map(x => x.t), ...rec.notes.map(x => x.said)].join('\n')), miss = q => { const s = flat(q).replace(/^「+|[。、」!?]+$/g, ''); return s && !own.includes(s); };
     const { json } = await checked({ task: 'live-report', model: 'best', effort: 'high', name: 'class_report', schema: REPORT(KINDS), system: reportSystem(p), context: await karteSummary(), input: reportInput(p), signal: ac.signal }, v => [...v.fixes.map(x => x.said), ...v.good.map(x => x.quote)].filter(miss).map(q => `「${cut(q, 60)}」在學生的話裏找不到。要逐字抄自逐字稿的「學生」，抄不到就刪去那一項。`));
-    show('正在用字典核對讀音'); const D = m?.mode === 'full' ? await load(`texts/${m.text}-${rec.part}.json`).catch(() => null) : null, rep = checkReport(json, log, KINDS, rec.notes, [boardText(rec.board), ...rec.asked.map(x => x.q), ...(un ? linesOf(un, D).map(l => l.t) : [])].join('\n')); rep.words = await Promise.all(rep.words.map(w => wordOf(w, rec))); const first = !rec.repAt; rec.rep = rep; rec.repAt = Date.now(); r.busy = '';
+    show('正在用字典核對讀音'); const D = m?.mode === 'full' ? await load(`texts/${rec.text || m.text}-${rec.part}.json`).catch(() => null) : null, rep = checkReport(json, log, KINDS, rec.notes, [boardText(rec.board), ...rec.asked.map(x => x.q), ...(un ? linesOf(un, D).map(l => l.t) : [])].join('\n')); rep.words = await Promise.all(rep.words.map(w => wordOf(w, rec))); const first = !rec.repAt; rec.rep = rep; rec.repAt = Date.now(); r.busy = '';
     await saveWork('live', rec.id, rec); const had = new Set(rec.notes.map(n => flat(n.said))); if (first) await noteKarte({ kind: 'live', unit: rec.unit, points: rep.fixes.filter(x => x.k && !had.has(flat(x.said))).slice(0, 6).map(x => ({ k: x.k, what: x.why, quote: x.said, fix: x.better, ok: false })) }); past = await listWork('live').catch(() => past); if (R !== r || view !== 'log') toast('課堂報告寫好了', { act: 'go', arg: 'live-log-' + rec.id, label: '去看' });
   } catch (e) { r.busy = ''; r.err = e?.code === 'cancelled' ? '' : say(e); } if (R === r) draw();
 }
 /** 讀音、聲調以字典為準；例句先找本文，再找其他作品 */
 async function wordOf(w, rec) {
   const E = await look(w.w).catch(() => []), h = toHira(w.r), e = E.find(x => x.r.some(r => toHira(r) === h)) || E[0], stem = /[一-龯々]/.test(w.w) ? w.w.replace(/[ぁ-ゖ]{1,2}$/, '') || w.w : w.w; let ex = null;
-  const m = book.unit[rec.unit]; try { const D = m?.mode === 'full' ? await load(`texts/${m.text}-${rec.part}.json`) : null, L = m ? linesOf(await unitFull(rec.unit), D) : [], l = L.find(x => x.t.includes(w.w)) || (stem.length > 1 || /[一-龯]/.test(stem)) && L.find(x => x.t.includes(stem)); if (l && l.t.length < 160) ex = { ja: l.t, src: m.title }; else { const [x] = await examples(w.w, { n: 1 }); if (x) ex = { ja: x.ja, src: `${x.author}「${x.title}」` }; } } catch { /* 沒有例句也可以 */ }
+  const m = book.unit[rec.unit]; try { const D = m?.mode === 'full' ? await load(`texts/${rec.text || m.text}-${rec.part}.json`) : null, L = m ? linesOf(await unitFull(rec.unit), D) : [], l = L.find(x => x.t.includes(w.w)) || (stem.length > 1 || /[一-龯]/.test(stem)) && L.find(x => x.t.includes(stem)); if (l && l.t.length < 160) ex = { ja: l.t, src: m.title }; else { const [x] = await examples(w.w, { n: 1 }); if (x) ex = { ja: x.ja, src: `${x.author}「${x.title}」` }; } } catch { /* 沒有例句也可以 */ }
   return { ...w, r: e ? e.r.find(r => toHira(r) === h) || e.r[0] : w.r, p: e?.p ?? -1, dic: !!e, en: e?.s?.slice(0, 2).map(s => s[1]).join('；') || '', ex };
 }
 const owned = w => !!store.own[ownId(w.w, w.r)];
@@ -328,6 +329,7 @@ page = {
   input: { topic: v => { topic = v; }, call: v => { set.call = v; clearTimeout(keepSet.t); keepSet.t = setTimeout(keepSet, 800); }, typing: v => { if (C) C.typed = v; } },
   change: {
     async year(v) { try { await useUnit(v ? unitsOf(v)[0].id : ''); } catch { toast('課文載入不到，檢查網絡後再試'); } draw(); }, async unit(v) { try { await useUnit(v); } catch { toast('課文載入不到，檢查網絡後再試'); } draw(); },
+    async work(v) { try { await useUnit(meta.id, v); } catch { toast('課文載入不到，檢查網絡後再試'); } draw(); },
     async part(v) { try { data = await load(`texts/${meta.text}-${+v}.json`); part = +v; readUp(); rng = 0; } catch { toast('課文載入不到，檢查網絡後再試'); } draw(); }, step: v => { step = +v; rng = 0; draw(); }, rng: v => { rng = +v; },
     set(v, k) { if (k === 'mins') set.mins = { ...set.mins, [set.type]: +v }; else if (k === 'sub') set.sub = v === '1'; else if (k in DEF) set[k] = v; keepSet(); },
   },

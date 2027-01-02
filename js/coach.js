@@ -2,7 +2,7 @@ import { $, $$, html, raw, toast, ago, uid, mmss } from './dom.js';
 import { DATA } from './ai.js';
 import { aiNote, delBtn, errBox, recLine, showRec, twice, waiting } from './ai-kit.js';
 import { store, tally } from './store.js';
-import { book, unitFull, go } from './live.js';
+import { book, unitFull, textsOf, go } from './live.js';
 import { cloud } from './cloud.js';
 import { respond, transcribe, dataURL, toWav, wav, Recorder, aiMessage } from './oai.js';
 import { play, stop, playing, unlock, onPlayer } from './player.js';
@@ -253,7 +253,7 @@ const me = {
   leave() { rec?.cancel(); rec = held = null; if (playing() === 'coach') stop(); if (!cloud.in) { stopAll(); forget(); R = src = null; } document.body.classList.toggle('docked', !!$('#dock')); if (phase === 'drill') { drill?.list.forEach(x => x.tries.forEach(t => URL.revokeObjectURL(t.url))); drill = null; phase = 'pick'; } },
   acts: {
     /** 課文頁「讀給老師聽」：由畫面上看得見的一句開始 */
-    here: () => { const h = location.hash.slice(1), box = $('#txt') || $('.txt'), n = box ? firstSeen(box) : 0, p = +(($('#part') || $('#tpart'))?.value || 0), id = h.startsWith('u-') ? h.slice(2).split('--')[0] : h.startsWith('t-') ? 't-' + h.slice(2).split('--')[0] : ''; let q = p; if (id && book.unit[id]?.mode === 'koten' && box) { const all = $$('.txt'), k = all.findIndex(b => b.querySelector(`[data-l="${n}"]`)); q = Math.max(0, k); } if (!id && shown()) { own = fromPage(shown(), n); go('coach-own'); return; } go(id ? `coach-${id}--${q}-${n}` : 'coach'); },
+    here: () => { const h = location.hash.slice(1), box = $('#txt') || $('.txt'), n = box ? firstSeen(box) : 0, p = +(($('#part') || $('#tpart'))?.value || 0), id = h.startsWith('u-') ? h.slice(2).split('--')[0] : h.startsWith('t-') ? 't-' + h.slice(2).split('--')[0] : ''; let q = p; if (id && book.unit[id]?.mode === 'koten' && box) { const all = $$('.txt'), k = all.findIndex(b => b.querySelector(`[data-l="${n}"]`)); q = Math.max(0, k); } if (id && textsOf(book.unit[id]).indexOf(shown()?.id) > 0) { go(`coach-t-${shown().id}--${p}-${n}`); return; } if (!id && shown()) { own = fromPage(shown(), n); go('coach-own'); return; } go(id ? `coach-${id}--${q}-${n}` : 'coach'); },
     start: () => record(Math.min(240, secs * 2.5), judge), done: () => { unlock(); finish(); }, drop: () => { rec?.cancel(); rec = null; draw(); }, try: () => record(40, tryOne),
     secs: v => { secs = +v; L = range(); draw(); }, move: d => { if (+d > 0) a = Math.min(page.length - 1, a + L.length); else { let n = 0; do { a--; n += morae(page[a]); } while (a > 0 && n < secs * PACE * 0.85); } L = range(); draw(); },
     own: async () => { if (cutText(own.text).length < 1) { toast('先貼上一段日文'); return; } src = mine({ ...own }); await openPart(0); phase = 'pick'; draw(); scrollTo(0, 0); },

@@ -490,7 +490,7 @@ class SetupTest(unittest.TestCase):
 
     def test_key_pasted_too_early_is_never_shown(self):
         # 等候期間貼上：不顯示、不當作答案，也不會流到下一個問題。play() 會核對畫面沒有金鑰。
-        out = self.play(answers=[GO, ("啟用需要的 Google Cloud 服務", GOOD), (PASTE, GOOD)])
+        out = self.play(answers=[GO, ("啟用需要的 Google Cloud 服務", GOOD), (PASTE, GOOD)], env={"FAKE_ENABLE": "1.5"})
         self.assertIn("金鑰已存入 Secret Manager", out)
         self.assertNotIn("這不像 OpenAI 金鑰", out)
 

@@ -2,7 +2,7 @@ import { getDoc, setDoc, mergeDoc, dropDoc, listDocs, cloud } from './cloud.js';
 import { dropMedia } from './oai.js';
 import { dayOf, plusDays, toast, uid } from './dom.js';
 import { book } from './live.js';
-import { store } from './store.js';
+import { store, textNow } from './store.js';
 // 學習病歷（カルテ）和 AI 產物的存取。全部只在擁有者自己的後端：
 //   ai/karte            每週整理的摘要和計劃（karte.js 寫）
 //   ai/karte-<週一>     那一週的原始記錄 {p:{id:{…}}}。分週存、用 merge 寫，兩部裝置同時記也不會互相蓋掉
@@ -74,7 +74,7 @@ export const AHEAD = '學生未讀到的部分，不可以說出情節、結局�
  * 直排才量得到捲到哪裏，所以最後一節另外看有沒有上過課、做過測驗。
  */
 export function readUpto(id, part = -1) {
-  const t = book.text[book.unit[id]?.text || id]; if (!t) return null; const n = t.parts.length, p = store.prog['t-' + t.id] || {}, R = Object.keys(p.read || {}).map(Number), u = store.prog[book.unit[id] ? id : t.unit] || {}, at = Math.max(part, p.part ?? -1, ...R), done = Object.hasOwn(p.read || {}, n - 1) || at === n - 1 && !!(u.cls || u.tst || u.best != null), T = `「${t.title}」`;
+  const t = book.text[textNow(book.unit[id]) || id]; if (!t) return null; const n = t.parts.length, p = store.prog['t-' + t.id] || {}, R = Object.keys(p.read || {}).map(Number), u = store.prog[book.unit[id] ? id : t.unit] || {}, at = Math.max(part, p.part ?? -1, ...R), done = Object.hasOwn(p.read || {}, n - 1) || at === n - 1 && !!(u.cls || u.tst || u.best != null), T = `「${t.title}」`;
   return { done, part: at, n, s: done ? `學生已經讀完${T}。` : at < 0 ? `學生未打開過${T}的原文。` : n > 1 ? `學生讀到${T}第 ${at + 1} 節，共 ${n} 節，未讀完${at < n - 1 ? `；第 ${at + 2} 節起未讀過` : ''}。` : `學生正在讀${T}，未確定讀完了沒有。` };
 }
 

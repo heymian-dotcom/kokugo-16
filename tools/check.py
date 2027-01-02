@@ -1,7 +1,7 @@
 """python3 check.py [id …]：檢查 raw/units、raw/years、raw/exams 的格式"""
 import json,sys,os,re,glob
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,R+'/tools')
-from course_spec import UNITS
+from course_spec import UNITS,texts_of
 S={u['id']:u for u in UNITS}
 # 簡體字（只列日文新字體不會用到的）
 SIMP=set('们这说时间动书长门问东车马鸟鱼龙风云电话语课读写让认识见观觉现视听节华单为义乐习乡买卖产亲众优伤传价体债倾偿儿兴养农冲决况冻净减凤击则刚创别剧劳势区协厂历压厌县叁双发变叹吗启员响哑唤团园围圆场坏块坚坛坝坟坠垄垒声壳处备够头夹夺奋奖妆妇妈娱孙宁宝实宠审宪宽宾对寻导将尔尘尝层属岁岂岗岛岭币师帐带帮庄庆库应庙废开异弃张弥弯弹强归录彻径忆忧怀态总恋恶惊惧惨惯愿戏战户扑执扩扫扬扰抚抛抢护报担拟拥择挂挡挤挥损换据掷揽搁摄摆摇撑敌数斋断无旧显晓暂术机杀杂权条来杨极构枪枫柜标栈栋栏树样桥检欢欧残毁毕毙气汇汉汤沟没沪泪泽洁浅浆测济浓涛润涨渐渔湾湿满滚灭灯灵灾炉点炼烂烛烟烦烧热爱爷牵犹狱猎猪猫献环玛玺电画畅疗疯痒监盖盘着矫矿码砖础硕确碍礼祸离种积称稳穷窃窑竖竞笔签简粮纠红约级纪纯纲纳纵纸纹线练组细织终经结绕绘给络绝统继续维综绿缓编缘缩网罗罚罢羡职联聪肃肠肤肿胀胜脉脏脑脚脱脸腊舰舱艰艳艺苏苹荐荡荣药莲获营萧蓝虑虽虾蚀蛮补衬袄装见规览触誉订讨训议讯记讲讳许论设访证评诉词译试诗诚诞询详诬误说请诸诺谁调谅谈谊谋谎谓谢谣谨谱贝负贡财责贤败账货质贪贫购贯贴贵费贺贼资赋赌赏赐赔赖赚赛赞赠赵趋跃践踪车轨轩转轮软轰轻载较辅辆辈辉输辞边辽达迁过运还进远违连迟适选递逻遗邓邮邻郑酱释钟钢钱铁铃铜银铺销锁锋错锦键锻镇镜闪闭闯闲闷闹闻阁阅阔队阳阴阵阶际陆陈险随隐难雾静韩页顶项顺须顾顿预领颇频颗题颜额飞饥饭饮饰饱饿馆驱驶驻驾骂骄验骑骗骤鲁鲜鸡鸣鸿齐齿龄')
@@ -72,7 +72,7 @@ def unit(id):
             if len(i)>30: E(f,f'板書太長（{len(i)}字）：{i}')
     if len(b.get('cols',[])) not in(2,3,4): E(f,'板書 cols 應為 2–4')
     src=''
-    if m=='full' and os.path.exists(f"{R}/raw/plain/{s['text']}.txt"): src=open(f"{R}/raw/plain/{s['text']}.txt",encoding='utf-8').read()
+    if m=='full': src='\n'.join(open(f'{R}/raw/plain/{t}.txt',encoding='utf-8').read() for t in texts_of(s) if os.path.exists(f'{R}/raw/plain/{t}.txt'))
     if m=='koten': src=''.join(re.sub(r'\{([^:{}]+):[^{}]+\}',r'\1',l) for t in o.get('text',[]) for l in t.get('ja',[]))+''.join(t.get('kanbun','') for t in o.get('text',[]))
     W=o.get('words',[])
     if len(W)<(6 if m=='write' else 8): E(f,f'words 只有 {len(W)} 個')

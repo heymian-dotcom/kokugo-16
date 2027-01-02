@@ -21,8 +21,8 @@ export const loadTok = (onStep = () => {}) => ready ||= (async () => {
   return { lex, mat, N, unk, max: Math.min(max, 12) };
 })().catch(e => { ready = null; throw e; });
 
-/** 一句 → [{s 表記, r 讀音(平假名), b 辭書形, p 詞性}] */
-function sentence(T, s) {
+/** 一句 → [{s 表記, r 讀音(平假名), b 辭書形, p 詞性}]。own(s, i)：編輯指定由第 i 個字開始的詞，傳回 [長度, 辭書形, 讀音]；低學年課文全是假名，「かぶが」分詞程式會當作動詞「被る」 */
+function sentence(T, s, own) {
   const n = s.length, ends = Array.from({ length: n + 1 }, () => []); ends[0].push({ R: 0, cost: 0, prev: null });
   for (let i = 0; i < n; i++) {
     if (!ends[i].length) continue;
@@ -31,18 +31,18 @@ function sentence(T, s) {
       for (const p of ends[i]) { const c = p.cost + T.mat[p.R * T.N + w[0]] + w[2]; if (c < bc) { bc = c; best = p; } }
       ends[i + len].push({ R: w[1], cost: bc, prev: best, s: s.slice(i, i + len), w });
     };
-    let hit = false;
+    let hit = false; const mine = own?.(s, i); if (mine) { const [L, R, , P] = T.lex.get('猫')[0]; add(mine[0], [L, R, -20000, P, '', '', mine[1], mine[2]]); } // 當名詞接前後文；成本極低，一定選中
     for (let l = 1; l <= T.max && i + l <= n; l++) { const e = T.lex.get(s.slice(i, i + l)); if (e) { hit = true; for (const w of e) add(l, w); } }
     const c = cls(s[i]); let k = 1; while (i + k < n && cls(s[i + k]) === c && k < 24) k++;
     if (!hit || c === 'KATAKANA' || c === 'ALPHA' || c === 'NUMERIC') for (const w of T.unk[c] || T.unk.DEFAULT) { add(k, w); if (c === 'KANJI') for (let l = 1; l < Math.min(k, 3); l++) add(l, w); }
   }
   let best = null, bc = Infinity; for (const p of ends[n]) { const c = p.cost + T.mat[p.R * T.N]; if (c < bc) { bc = c; best = p; } }
   const o = []; for (let p = best; p && p.s; p = p.prev) o.push(p);
-  return o.reverse().map(({ s, w }) => ({ s, r: w[4], p: w[3], b: w[5] ? s.slice(0, s.length - (w[5].charCodeAt(0) - 48)) + w[5].slice(1) : s }));
+  return o.reverse().map(({ s, w }) => w[6] ? { s, r: w[7], p: w[3], b: w[6], own: 1 } : ({ s, r: w[4], p: w[3], b: w[5] ? s.slice(0, s.length - (w[5].charCodeAt(0) - 48)) + w[5].slice(1) : s }));
 }
-export async function tokenize(text, onStep) {
+export async function tokenize(text, onStep, own) {
   const T = await loadTok(onStep), o = [];
-  for (const part of text.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/g) || []) if (part) o.push(...(part.trim() ? counters(sentence(T, part)) : [{ s: part, r: '', b: part, p: 's' }]));
+  for (const part of text.match(/[^。！？!?\n]*[。！？!?\n]|[^。！？!?\n]+$/g) || []) if (part) o.push(...(part.trim() ? counters(sentence(T, part, own)) : [{ s: part, r: '', b: part, p: 's' }]));
   return o;
 }
 
