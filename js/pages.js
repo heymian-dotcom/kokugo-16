@@ -23,16 +23,17 @@ const steps = (cur, to = 'year') => html`<nav class="steps" aria-label="學年">
 let D = null, sho = null, adv = '';
 /** 今日老師建議：登入後才下載 karte.js；內容有變才重畫。建議只是「上下一課」時黑板已經寫了，不重複 */
 const advise = () => { if (!cloud.in) { adv = ''; return; } import('./karte.js').then(async k => { const a = await k.todayAdvice(), v = a && (a.plan || !a.go.startsWith('u-')) ? k.adviceView(a) : ''; if (String(v) !== String(adv)) { adv = v; room.draw(); } }).catch(() => {}); };
+const gradeY = g => g <= 6 ? 'e' + Math.max(1, g) : g <= 9 ? 'j' + (g - 6) : g <= 12 ? 'h' + (g - 9) : 'u' + Math.min(4, g - 12);
 export const room = {
-  async enter() { D = await due('all').catch(() => ({ old: [], k: [], w: [] })); const G = Math.min(7, book.year[store.prefs.year].g); const L = (await table()).filter(k => k.g === G); sho = L[Math.floor(Date.now() / 86400000) % L.length]; },
+  async enter() { D = await due('all').catch(() => ({ old: [], k: [], w: [] })); const y = book.year[store.prefs.year] || book.years[0]; const G = Math.min(7, y.g); const L = (await table()).filter(k => k.g === G); sho = L.length ? L[Math.floor(Date.now() / 86400000) % L.length] : null; },
   render() {
-    const y = book.year[store.prefs.year], u = nextUnit(y.id), p = prog(u?.id), uni = y.id[0] === 'u', t = dayTotal(dayOf()), words = D.old.length + D.w.length + D.k.length, all = unitsOf(y.id).every(x => isDone(x.id)), ny = book.years[book.years.indexOf(y) + 1];
+    const y = book.year[store.prefs.year] || book.years[0], u = nextUnit(y.id), p = prog(u?.id), uni = y.id[0] === 'u', t = dayTotal(dayOf()), words = D.old.length + D.w.length + D.k.length, all = unitsOf(y.id).every(x => isDone(x.id)), ny = book.years[book.years.indexOf(y) + 1];
     if (!u) return html`<div class="band"><p>這一年的課還未準備好。</p></div>`;
     const T = uni ? ['1限', '2限', '3限', '4限', '課外'] : y.id[0] === 'e' ? ['1時間目', '2時間目', '3時間目', '4時間目', '放課後'] : ['1限', '2限', '3限', '4限', '放課後'], H = uni ? ['9:00', '10:45', '13:15', '15:00', ''] : ['8:45', '9:40', '10:45', '11:40', ''];
     const read = textsOf(u).some(t => store.prog['t-' + t]), rows = [
       [uni ? '講読・演習' : '国語', html`<span lang="ja">${u.title}</span>`, u.mode === 'full' ? `本文${read ? '，接着上次的地方讀' : ''}` : u.mode === 'lesson' ? '講義' : u.mode === 'guide' ? '作品案內與討論' : u.mode === 'write' ? '寫作課' : '古典本文', `u-${u.id}`, p.cls],
       [uni ? '語彙' : '漢字・ことば', `溫習 ${words} 張`, D.old.length ? `${D.old.length} 張到期，${D.k.length + D.w.length} 張新的` : '生詞和漢字', 'review-all', !words && t.r > 0],
-      ['書写', html`跟筆順寫「<span lang="ja">${sho?.k}</span>」`, `${NAME[sho?.g] || ''}漢字`, 'k-' + sho?.k.codePointAt(0).toString(16), 0],
+      ['書写', sho ? html`跟筆順寫「<span lang="ja">${sho.k}</span>」` : '漢字筆順練習', `${NAME[sho?.g] || ''}漢字`, sho ? 'k-' + sho.k.codePointAt(0).toString(16) : 'kanji-1', 0],
       ['テスト', html`<span lang="ja">${u.title}</span>　單元測驗`, p.best != null ? `最佳 ${p.best} 分` : '60 分合格，隨時可以重考', `u-${u.id}--test`, isDone(u.id)],
       ['宿題', '音讀和作業', t.t?.音読 ? '今天已朗讀' : '讀出聲，請家人簽名', `u-${u.id}--home`, !!t.t?.音読],
     ];
@@ -72,8 +73,8 @@ export const year = {
     <div class="cols" style="margin-top:30px">${I.day.length ? html`<section><h2>一天怎樣過</h2><dl class="dl">${I.day.map(([t, j, z]) => html`<dt>${t}</dt><dd><b lang="ja">${j}</b>　<span class="dim">${z}</span></dd>`)}</dl></section>` : ''}
     ${I.timetable ? html`<section><h2>時間割</h2><div class="scroll"><table class="tt" lang="ja"><thead><tr><th></th>${I.timetable.head.map(h => html`<th>${h}</th>`)}</tr></thead><tbody>${I.timetable.rows.map((r, i) => html`<tr><th>${i + 1}</th>${r.map(c => html`<td class="${/国語|書写|現代の国語|言語文化|論理国語|文学国語|国語表現|古典|文学|日本語|演習|講読|卒/.test(c) ? 'ko' : ''}">${c}</td>`)}</tr>`)}</tbody></table></div><p class="note" style="margin-top:8px">${I.timetable.note || '典型例子，各校不同。'}黃底是與國語有關的課。</p></section>` : ''}</div>
     <div class="cols" style="margin-top:30px">${I.goals.length ? html`<section><h2>學習指導要領要求甚麼</h2>${I.goals.map(g => html`<p><b lang="ja">${g.k}</b><br>${g.b}</p>`)}</section>` : ''}${I.eval.length ? html`<section><h2>怎樣評分</h2>${I.eval.map(g => html`<p><b>${g.t}</b><br>${g.b}</p>`)}</section>` : ''}${I.tips.length ? html`<section><h2>給你的建議</h2><ul style="padding-inline-start:20px;margin:0">${I.tips.map(t => html`<li>${t}</li>`)}</ul></section>` : ''}</div>
-    ${toc ? html`<details style="margin-top:26px"><summary>光村圖書《国語》${Y.name}的完整目錄</summary><p class="note">來源：<a href="https://www.mitsumura-tosho.co.jp/kyokasho/${Y.id[0] === 'e' ? 's' : 'c'}-kokugo/material${Y.id[1]}nen" target="_blank" rel="noopener">光村圖書出版　教材別資料一覽</a>（2026 年 12 月查閱）。課文本身仍受版權保護的，只能買教科書或原書讀。</p><dl class="dl" lang="ja">${toc.map(([mo, goal, t]) => html`<dt>${mo.replace(/［|］/g, '')}</dt><dd>${goal ? html`<b>${goal}</b><br>` : ''}${t.join('　／　')}</dd>`)}</dl></details>` : ''}
-    ${I.src?.length ? html`<details><summary>資料來源</summary><ul style="padding-inline-start:20px">${I.src.map(([n, u]) => html`<li>${/^https:/.test(u) ? html`<a href="${u}" target="_blank" rel="noopener">${n}</a>` : n}</li>`)}</ul></details>` : ''}</div></div>`;
+    ${toc ? html`<details style="margin-top:26px"><summary>光村圖書《国語》${Y.name}的完整目錄</summary><p class="note">來源：<a href="https://www.mitsumura-tosho.co.jp/kyokasho/${Y.id[0] === 'e' ? 's' : 'c'}-kokugo/material${Y.id[1]}nen" target="_blank" rel="noopener noreferrer">光村圖書出版　教材別資料一覽</a>（2026 年 12 月查閱）。課文本身仍受版權保護的，只能買教科書或原書讀。</p><dl class="dl" lang="ja">${toc.map(([mo, goal, t]) => html`<dt>${mo.replace(/［|］/g, '')}</dt><dd>${goal ? html`<b>${goal}</b><br>` : ''}${t.join('　／　')}</dd>`)}</dl></details>` : ''}
+    ${I.src?.length ? html`<details><summary>資料來源</summary><ul style="padding-inline-start:20px">${I.src.map(([n, u]) => html`<li>${/^https:/.test(u) ? html`<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}</li>`)}</ul></details>` : ''}</div></div>`;
   },
 };
 // —— 圖書室 ——
@@ -86,26 +87,27 @@ export const library = {
     <div id="lib">${shelf()}</div></div></div>`,
 };
 function resume() {
-  const last = book.texts.filter(t => store.prog['t-' + t.id]?.x > 0 && !store.prog['t-' + t.id].read?.[t.parts.length - 1])
-    .sort((a,b) => store.prog['t-' + b.id].u - store.prog['t-' + a.id].u)[0];
+  const last = book.texts.filter(t => { const p = store.prog['t-' + t.id]; return p && (p.part > 0 || p.x > 0) && !p.read?.[t.parts.length - 1]; })
+    .sort((a,b) => (store.prog['t-' + b.id]?.u || 0) - (store.prog['t-' + a.id]?.u || 0))[0];
   return last ? html`<aside class="companion"><b>繼續閱讀</b>${card(last)}</aside>` : '';
 }
 const card = t => {
   const p = store.prog['t-' + t.id], r = Object.keys(p?.read || {}).length;
   return html`<a class="unit" href="#t-${t.id}"><span class="t" lang="ja">${t.title}</span>
     <span class="a">${!t.base ? '練習 · ' : ''}<span lang="ja">${t.author}</span>　${t.n.toLocaleString()} 字</span>
-    <span class="st">${r >= t.parts.length ? html`<b>読</b>` : p ? Math.round(100 * (p.part + p.x) / t.parts.length) + '%' : ''}</span></a>`;
+    <span class="st">${r >= t.parts.length ? html`<b>読</b>` : p && (p.part > 0 || p.x > 0) ? Math.min(99, Math.round(100 * ((p.part || 0) + (p.x || 0)) / t.parts.length)) + '%' : ''}</span></a>`;
 };
 const shelf = () => LG.map(([n, f]) => { const L = book.texts.filter(t => f(t) && (!lf || (t.title + t.author + (book.unit[t.unit]?.title || '')).replace(/\s/g, '').includes(lf.replace(/\s/g, '')))); return L.length ? html`<section style="margin-top:28px"><h2>${n}</h2><div class="stage">${L.map(card)}</div></section>` : ''; });
 export const libInput = { libq: v => { lf = v.trim(); put($('#lib'), html`${shelf()}`); } };
 let T = null, td = null, tp = 0, jump = null;
 export const text = {
-  async enter(a) { const [id, n, at] = a.split('--'); jump = at ?? null; T = book.text[id]; if (!T) { go('library'); return; } tp = Math.min(T.parts.length - 1, n != null ? +n : store.prog['t-' + id]?.part || 0); td = await load(`texts/${id}-${tp}.json`); },
+  async enter(a) { const [id, n, at] = a.split('--'); jump = at ?? null; T = book.text[id]; if (!T) { td = null; go('library'); return; } const rawP = n != null && n !== '' ? +n : store.prog['t-' + id]?.part || 0; tp = Math.max(0, Math.min(T.parts.length - 1, Number.isFinite(rawP) ? Math.trunc(rawP) : 0)); td = await load(`texts/${id}-${tp}.json`); },
   render() {
+    if (!T || !td) return '';
     const u = book.unit[T.unit || T.near]; return html`<div class="band"><div class="in"><p><a href="#library">← 圖書室</a></p><h1 lang="ja">${T.title}</h1><p class="dim" lang="ja" style="margin:4px 0">${T.author}</p>${u ? html`<p class="note">${T.supplement ? (T.base ? '延伸閱讀 · 青空文庫原作' : '本站練習') : T.near ? '相關課程' : '配套課程'}　<a href="#${lessonOf(T) || 'u-' + u.id}">${book.year[u.y].name}「${u.title}」</a></p>` : ''}
     ${T.q ? html`<p lang="ja">${T.q}</p>` : ''}
     ${toolbar(T.id, T.parts.length > 1 ? html`<label class="sr" for="tpart">章節</label><select id="tpart" data-change="tpart">${T.parts.map((p, i) => html`<option value="${i}" ${raw(i === tp ? 'selected' : '')}>${i + 1}／${T.parts.length}${p[0] ? `　${p[0]}` : ''}</option>`)}</select>` : '')}
-    ${body(td, { id: T.id, part: tp, title: T.title, g: Math.min(12, T.g), y: u?.y || (T.g > 12 ? 'u2' : 'h1') })}
+    ${body(td, { id: T.id, part: tp, title: T.title, g: Math.min(12, T.g), y: u?.y || gradeY(T.g) })}
     <div class="row sp" style="margin-top:12px">${tp ? html`<a class="btn" href="#t-${T.id}--${tp - 1}">上一節</a>` : html`<span></span>`}${tp < T.parts.length - 1 ? html`<a class="btn pri" href="#t-${T.id}--${tp + 1}">下一節</a>` : html`<a class="btn" href="#library">返回圖書室</a>`}</div>${T.q ? html`<aside class="companion"><p lang="ja">${T.q}</p><details><summary>讀後提示</summary><p>${T.hint}</p></details><a href="#u-${T.unit}">返回課堂 →</a></aside>` : ''}${lineBox(T, tp)}${credit(T)}</div></div>`;
   },
   mount: () => { if (jump != null) { showLine(jump); jump = null; } },
@@ -136,15 +138,15 @@ export const words = {
 let E = null;
 export const exam = {
   async enter(id) { E = (await load('exams.json')).find(x => x.id === id); if (!E) { go('years'); return; } openQuiz({ id: 'x-' + id, title: E.title, sub: `${E.kind}　${E.min} 分`, y: E.y, g: book.year[E.y].g, total: E.total, min: E.min, parts: E.parts }, r => { const o = store.exam[id], b = !o || r.score >= o.best; saveItem('exam', id, { best: Math.max(r.score, o?.best || 0), last: r.score, total: r.total, v: b ? r.v : o.v, at: r.at, n: (o?.n || 0) + 1 }); }); },
-  render: () => html`<div class="band"><div class="in" style="max-width:880px"><p><a href="#year-${E.y}">← ${book.year[E.y].name}</a></p><h1 lang="ja" style="margin-bottom:10px">${E.title}</h1><p>${E.intro}</p>${E.real ? html`<details><summary>真實的考試是怎樣的</summary><p>${E.real}</p></details>` : ''}<div style="margin-top:14px">${paper()}</div></div></div>`,
+  render: () => !E ? '' : html`<div class="band"><div class="in" style="max-width:880px"><p><a href="#year-${E.y}">← ${book.year[E.y].name}</a></p><h1 lang="ja" style="margin-bottom:10px">${E.title}</h1><p>${E.intro}</p>${E.real ? html`<details><summary>真實的考試是怎樣的</summary><p>${E.real}</p></details>` : ''}<div style="margin-top:14px">${paper()}</div></div></div>`,
 };
 // —— 通知表 ——
 let ry = 'e1', kd = 0;
 export const report = {
-  async enter(a) { ry = book.year[a] ? a : store.prefs.year; const G = Math.min(7, book.year[ry].g), L = (await table()).filter(k => k.g === G); kd = L.length ? L.filter(k => ['firm', 'done', 'learn'].includes(stage(kid(k.k)))).length / L.length : 0; },
+  async enter(a) { ry = book.year[a] ? a : book.year[store.prefs.year] ? store.prefs.year : 'e1'; const G = Math.min(7, book.year[ry].g), L = (await table()).filter(k => k.g === G); kd = L.length ? L.filter(k => ['firm', 'done', 'learn'].includes(stage(kid(k.k)))).length / L.length : 0; },
   render() {
     const y = book.year[ry], s = y.id[0], L = unitsOf(ry), sum = { 知: [0, 0], 思: [0, 0] }, add = v => { for (const k of ['知', '思']) if (v?.[k]) { sum[k][0] += v[k][0]; sum[k][1] += v[k][1]; } };
-    L.forEach(u => add(prog(u.id).v)); book.exams.filter(x => x.y === ry).forEach(x => add(store.exam[x.id]?.v)); add(store.exam['fifty-' + y.g]?.v);
+    L.forEach(u => add(prog(u.id).v)); book.exams.filter(x => x.y === ry).forEach(x => add(store.exam[x.id]?.v)); if (y.g <= 9) add(store.exam['fifty-' + Math.min(7, y.g)]?.v);
     const pc = k => sum[k][1] ? sum[k][0] / sum[k][1] * 100 : null, hw = L.reduce((a, u) => a + Object.keys(prog(u.id).home || {}).length + (prog(u.id).ondoku?.length || 0) + (prog(u.id).cls ? 1 : 0), 0), att = L.some(u => prog(u.id).on) ? Math.min(100, hw / (L.length * 2.5) * 100) : null;
     const abc = p => p == null ? '' : s === 'e' ? p >= 85 ? 'よくできる' : p >= 60 ? 'できる' : 'もうすこし' : s === 'u' ? p >= 90 ? 'S' : p >= 80 ? 'A' : p >= 70 ? 'B' : p >= 60 ? 'C' : 'D' : p >= 80 ? 'A' : p >= 50 ? 'B' : 'C';
     const K = [['知識・技能', pc('知'), '漢字、語句、文法、古典知識'], ['思考・判断・表現', pc('思'), '讀解、記述、作文'], ['主体的に学習に取り組む態度', att, '上課、宿題、音讀的次數']], ok = K.filter(k => k[1] != null), avg = ok.length ? ok.reduce((a, k) => a + k[1], 0) / ok.length : null, five = avg == null ? '' : avg >= 88 ? 5 : avg >= 75 ? 4 : avg >= 55 ? 3 : avg >= 40 ? 2 : 1, d = doneOf(ry), fin = d === L.length && d > 0;
@@ -155,6 +157,6 @@ export const report = {
     <p style="margin-top:16px"><b lang="ja">先生から</b><br><span lang="ja" class="kyo" style="font-size:18px">${sho}</span>${cloud.in ? html`<br><a href="#karte">看老師每星期寫的所見和計劃</a>` : ''}</p>${fin ? html`<div class="row" style="justify-content:center;gap:20px;border-top:1.5px solid var(--ink);padding-top:16px">${hanamaru}<p lang="ja" style="font-size:20px;line-height:2;margin:0">${y.id === 'e6' || y.id === 'j3' || y.id === 'h3' || y.id === 'u4' ? '卒業証書' : '修了証'}<br>${y.name}の課程を修了したことを証する</p></div>` : ''}</div>
     <h2 style="margin-top:30px">各課成績</h2><div class="bars">${L.map(u => { const p = prog(u.id); return html`<div style="grid-template-columns:minmax(120px,240px) 1fr 52px"><a href="#u-${u.id}" lang="ja">${u.title}</a><i><span style="width:${p.best || 0}%"></span></i><span>${p.best ?? '—'}</span></div>`; })}</div>
     ${y.g <= 9 ? html`<p style="margin-top:18px">這一年的漢字，已開始學或記牢的有 ${Math.round(kd * 100)}%。</p>` : ''}
-    <h2 style="margin-top:28px">最近四星期</h2><p class="dim">連續上課 ${streak()} 天。</p><div style="display:grid;grid-template-columns:repeat(14,1fr);gap:4px;max-width:520px" role="img" aria-label="最近二十八日有上課的有 ${days.filter(x => active(dayOf(x + 1))).length} 日">${days.map(x => { const a = active(dayOf(x + 1)); return html`<span title="${dayOf(x + 1)}：${a} 項" style="aspect-ratio:1;border-radius:4px;background:${a > 40 ? 'var(--board)' : a > 10 ? 'color-mix(in srgb,var(--board) 65%,var(--bg))' : a ? 'color-mix(in srgb,var(--board) 30%,var(--bg))' : 'var(--soft)'}"></span>`; })}</div></div></div>`;
+    <h2 style="margin-top:28px">最近四星期</h2><p class="dim">連續上課 ${streak()} 天。</p><div class="heat" role="img" aria-label="最近二十八日有上課的有 ${days.filter(x => active(dayOf(x + 1))).length} 日">${days.map(x => { const a = active(dayOf(x + 1)), lv = a > 40 ? 3 : a > 10 ? 2 : a ? 1 : 0; return html`<span class="h${lv}" title="${dayOf(x + 1)}：${a} 項"></span>`; })}</div></div></div>`;
   },
 };

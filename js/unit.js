@@ -11,7 +11,7 @@ import { penHtml, seeHtml, seeNote } from './markview.js';
 import { cloud, onCloud } from './cloud.js';
 import { ruby } from './jp.js';
 // 一課：本文 → 授業 → 語句 → 測驗 → 宿題
-let u = null, m = null, tid = '', tab = '', part = 0, data = null, jump = null, seenZh = new Set();
+let u = null, m = null, tid = '', tab = '', part = 0, partTurn = 0, data = null, jump = null, seenZh = new Set();
 export const prog = id => store.prog[id] || {};
 export const setProg = (id, v) => saveItem('prog', id, { ...store.prog[id], ...v });
 export const isDone = id => (prog(id).best ?? -1) >= 60 || !!prog(id).skip;
@@ -21,12 +21,13 @@ const TABS = { full: [['text', '本文'], ['class', '授業'], ['words', '語句
 export const unitView = {
   async enter(arg) {
     const [id, want, at] = arg.split('--'); jump = at ?? null;
-    if (!book.unit[id]) { go('years'); return; } const same = m?.id === id; m = book.unit[id]; u = await unitFull(id); if (!same) { tab = 'text'; seenZh = new Set(); tid = ''; } if (TABS[m.mode].some(t => t[0] === want)) tab = want;
-    if (m.mode === 'full') { const k = /^text(\d)$/.exec(want || '')?.[1], to = k && textsOf(m)[k - 1] || tid || textNow(m); if (k) tab = 'text'; if (to !== tid) { tid = to; part = store.prog['t-' + tid]?.part || 0; } part = Math.min(part, book.text[tid].parts.length - 1); data = await load(`texts/${tid}-${part}.json`); } // text2：直接打開第二篇
+    if (!book.unit[id]) { m = u = data = null; go('years'); return; } const same = m?.id === id; m = book.unit[id]; u = await unitFull(id); if (!same) { tab = 'text'; seenZh = new Set(); tid = ''; } if (TABS[m.mode].some(t => t[0] === want)) tab = want;
+    if (m.mode === 'full') { const k = /^text(\d)$/.exec(want || '')?.[1], to = k && textsOf(m)[k - 1] || tid || textNow(m); if (k) tab = 'text'; if (to !== tid) { tid = to; part = store.prog['t-' + tid]?.part || 0; } part = Math.max(0, Math.min(book.text[tid].parts.length - 1, Number.isFinite(+part) ? Math.trunc(+part) : 0)); data = await load(`texts/${tid}-${part}.json`); } // text2：直接打開第二篇
     if (!prog(id).on) setProg(id, { on: Date.now() });
     openQuiz({ id: 'u-' + id, title: `${m.title}　テスト`, sub: book.year[m.y].name, y: m.y, g: book.year[m.y].g, total: 100, parts: [{ title: '', qs: u.test }] }, r => setProg(id, { best: Math.max(Math.round(r.score / r.total * 100), prog(id).best || 0), last: Math.round(r.score / r.total * 100), v: r.v, at: r.at }));
   },
   render() {
+    if (!m || !u) return '';
     const y = book.year[m.y], L = unitsOf(m.y), i = L.findIndex(x => x.id === m.id), e = m.y[0] === 'e' ? 'kyo' : '';
     return html`<div class="band" style="padding-bottom:0"><div class="in"><p style="margin-bottom:8px"><a href="#year-${m.y}">← ${y.name}</a>　<span class="note">${m.when}　${m.kind}${u.hours ? `　約 ${u.hours} ${m.y[0] === 'u' ? '回' : '課時'}` : ''}</span></p>
     <h1 lang="ja" class="${e}">${m.title}</h1>${m.author ? html`<p class="dim" lang="ja" style="margin:6px 0 0">${m.author}</p>` : ''}${tab === 'text' ? html`<p style="margin:12px 0 4px;max-width:46em">${u.lead}</p><p class="note">教科書：<span lang="ja">${m.tb}</span></p>` : ''}
@@ -83,7 +84,8 @@ function full() {
   <p class="note">點任何一個字就能查讀音和中英韓解釋。紅色底線是本課語句。</p>${body(data, { id: tid, part, title: L.length > 1 ? t.title : m.title, g: g(), y: m.y, words: u.words })}
   <div class="row sp" style="margin-top:12px">${part > 0 ? html`<button data-act="part" data-arg="${part - 1}">上一節</button>` : html`<span></span>`}${part < P.length - 1 ? html`<button class="pri" data-act="part" data-arg="${part + 1}">下一節</button>` : more ? html`<button class="pri" data-act="work" data-arg="${more}">接着讀「<span lang="ja">${book.text[more].title}</span>」</button>` : html`<button class="pri" data-act="tab" data-arg="class">讀完了，上課</button>`}</div>${lineBox(t, part)}${credit(t)}`;
 }
-export const credit = t => !t.base ? html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。這是為本 app 新寫的練習文章，不是名家作品。</p>` : html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。底本：<span lang="ja">${t.base}</span>。<span lang="ja">${t.by}</span>。${t.card ? html`<a href="${t.card}" target="_blank" rel="noopener">青空文庫圖書卡</a>` : ''}</p>`;
+const safeUrl = s => /^https?:\/\//.test(s || '');
+export const credit = t => !t.base ? html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。這是為本 app 新寫的練習文章，不是名家作品。</p>` : html`<p class="note" style="margin-top:14px">全文 ${t.n.toLocaleString()} 字。底本：<span lang="ja">${t.base}</span>。<span lang="ja">${t.by}</span>。${safeUrl(t.card) ? html`<a href="${t.card}" target="_blank" rel="noopener noreferrer">青空文庫圖書卡</a>` : ''}</p>`;
 let lineNo = 0;
 function koten() {
   lineNo = 0; const V = store.prefs.vert;
@@ -98,12 +100,13 @@ function koten() {
 }
 function lesson() { return html`${u.lesson.map((s, i) => html`<section style="max-width:820px;margin-bottom:34px"><h2><span lang="ja" class="${kyo(g())}">${s.h}</span>　<span class="dim" style="font-size:16px;font-weight:400">${s.z}</span></h2>${s.b.split('\n').filter(Boolean).map(p => html`<p>${p}</p>`)}${s.table ? html`<div class="scroll"><table><thead><tr>${s.table.head.map(h => html`<th lang="ja">${h}</th>`)}</tr></thead><tbody>${s.table.rows.map(r => html`<tr>${r.map(c => html`<td lang="ja">${c}</td>`)}</tr>`)}</tbody></table></div>` : ''}${s.ex?.length ? html`<div class="ans">${s.ex.map(([j, z]) => html`<p><button class="quiet vo" style="min-height:30px;padding:0 6px" data-act="say-x" data-arg="${j}" aria-label="朗讀例句">♪</button><span lang="ja" class="txt ${kyo(g())}" style="font-size:18px;line-height:1.8">${j}</span><br><span class="dim">${z}</span></p>`)}</div>` : ''}</section>`)}<button class="pri" data-act="tab" data-arg="class">看板書和老師的発問</button>`; }
 const LV = n => `難度 ${'●'.repeat(n)}${'○'.repeat(5 - n)}`;
-const ndl = title => html`<a href="https://ndlsearch.ndl.go.jp/search?keyword=${encodeURIComponent(title)}" target="_blank" rel="noopener">查日本國會圖書館館藏</a>`;
+const ndl = title => html`<a href="https://ndlsearch.ndl.go.jp/search?keyword=${encodeURIComponent(title)}" target="_blank" rel="noopener noreferrer">查日本國會圖書館館藏</a>`;
+const readingStarted = id => { const p = store.prog['t-' + id]; return !!(p && (p.part > 0 || p.x > 0)); };
 function companions() {
   return book.texts.filter(t => t.supplement && t.unit === m.id || t.near === m.id).map(t => html`<aside class="companion">
     <span class="note">${t.near ? '同系列全文 · 圖書室' : t.base ? '延伸閱讀 · 青空文庫原作' : '延伸閱讀 · 本站練習'}　${t.n.toLocaleString()} 字</span>
     <h3 lang="ja">${t.title}　<small>${t.author}</small></h3>${t.q ? html`<p lang="ja">${t.q}</p>` : ''}
-    <a class="btn" href="#t-${t.id}">${store.prog['t-' + t.id]?.x ? '繼續閱讀' : '讀這一篇'} →</a></aside>`);
+    <a class="btn" href="#t-${t.id}">${readingStarted(t.id) ? '繼續閱讀' : '讀這一篇'} →</a></aside>`);
 }
 function guide() {
   const G = u.guide || {};
@@ -111,8 +114,8 @@ function guide() {
     <div class="row"><a class="btn" href="#paste-${m.id}">貼上自己的原文</a>${cloud.in ? html`<a class="btn" href="#photo-book">影書頁來讀</a>` : ''}${u.works ? '' : ndl(m.title.replace(/ /g, ''))}</div>
     ${Object.entries(store.notes).filter(([k,n]) => k.startsWith('paste-') && n.unit === m.id).map(([k,n]) => html`<p><a href="#paste-${m.id}--${k}">讀我的書摘 · <span lang="ja">${n.title}</span></a></p>`)}</div>
   ${G.plot ? html`<section style="max-width:820px"><h2>內容</h2><p>${G.plot}</p></section>` : ''}
-  ${u.works ? html`<div>${u.works.map(w => html`<section class="q"><div class="row sp"><h3 lang="ja" style="font-size:21px">${w.t}</h3><span class="note">${LV(w.lv)}</span></div><p class="note" lang="ja">${w.a}　${w.y}　${w.p}</p><p>${w.b}</p><p><b>看點</b>　${w.s}</p>${w.u ? html`<a href="${w.u}" target="_blank" rel="noopener">官方頁面</a>` : ''}　${ndl(w.t)}</section>`)}</div>` : ''}
-  <div class="cols" style="margin-top:20px"><section><h2>文體與難度</h2><p>${G.style}</p></section><section><h2>怎樣讀</h2><p>${G.next}</p>${G.where?.length ? html`<h3 style="margin-top:14px">哪裏可以讀到</h3><ul style="padding-inline-start:20px;margin:6px 0">${G.where.map(w => html`<li lang="ja">${w.u ? html`<a href="${w.u}" target="_blank" rel="noopener">${w.n}</a>` : w.n}</li>`)}</ul>` : ''}</section></div>
+  ${u.works ? html`<div>${u.works.map(w => html`<section class="q"><div class="row sp"><h3 lang="ja" style="font-size:21px">${w.t}</h3><span class="note">${LV(w.lv)}</span></div><p class="note" lang="ja">${w.a}　${w.y}　${w.p}</p><p>${w.b}</p><p><b>看點</b>　${w.s}</p>${safeUrl(w.u) ? html`<a href="${w.u}" target="_blank" rel="noopener noreferrer">官方頁面</a>` : ''}　${ndl(w.t)}</section>`)}</div>` : ''}
+  <div class="cols" style="margin-top:20px"><section><h2>文體與難度</h2><p>${G.style}</p></section><section><h2>怎樣讀</h2><p>${G.next}</p>${G.where?.length ? html`<h3 style="margin-top:14px">哪裏可以讀到</h3><ul style="padding-inline-start:20px;margin:6px 0">${G.where.map(w => html`<li lang="ja">${safeUrl(w.u) ? html`<a href="${w.u}" target="_blank" rel="noopener noreferrer">${w.n}</a>` : w.n}</li>`)}</ul>` : ''}</section></div>
   <button class="pri" data-act="tab" data-arg="class" style="margin-top:16px">上課</button>`;
 }
 function write() {
@@ -131,8 +134,18 @@ const repaint = () => { for (const f of pages) f(); }, pages = [redraw];
 export const alsoDraw = f => { pages.push(f); };
 export const unitActs = {
   tab: a => { tab = a; redraw(); const t = $('.tabs'); if (t && t.getBoundingClientRect().top < 60) scrollTo({ top: t.offsetTop - 60 }); if (a === 'test' || a === 'class') setProg(m.id, { [a === 'class' ? 'cls' : 'tst']: 1 }); },
-  part: async a => { part = +a; data = await load(`texts/${tid}-${part}.json`); redraw(); $('#txt')?.scrollIntoView({ block: 'start' }); },
-  work: async a => { if (a === tid) return; const at = Math.min(store.prog['t-' + a]?.part || 0, book.text[a].parts.length - 1), d = await load(`texts/${a}-${at}.json`); tid = a; part = at; data = d; redraw(); scrollTo({ top: $('.tabs')?.offsetTop || 0 }); },
+  part: async a => {
+    const t = tid && book.text[tid]; if (!t) return;
+    const next = Math.max(0, Math.min(t.parts.length - 1, Number.isFinite(+a) ? Math.trunc(+a) : 0)), me = ++partTurn, id = m.id, curTid = tid;
+    try { const d = await load(`texts/${curTid}-${next}.json`); if (me !== partTurn || m?.id !== id || tid !== curTid) return; part = next; data = d; redraw(); $('#txt')?.scrollIntoView({ block: 'start' }); }
+    catch { toast('章節載入不到，檢查網絡後再試'); }
+  },
+  work: async a => {
+    if (a === tid || !book.text[a]) return;
+    const at = Math.max(0, Math.min(store.prog['t-' + a]?.part || 0, book.text[a].parts.length - 1)), me = ++partTurn, id = m.id;
+    try { const d = await load(`texts/${a}-${at}.json`); if (me !== partTurn || m?.id !== id) return; tid = a; part = at; data = d; redraw(); scrollTo({ top: $('.tabs')?.offsetTop || 0 }); }
+    catch { toast('課文載入不到，檢查網絡後再試'); }
+  },
   'open-a': a => { const k = 'a' + a; seenZh.has(k) ? seenZh.delete(k) : seenZh.add(k); redraw(); },
   'add-words': () => { const on = !prog(m.id).w; setProg(m.id, { w: on ? 1 : 0 }); toast(on ? `${u.words.length} 個詞已加入溫習` : '已由溫習移除'); redraw(); },
   word: async (a) => { const w = u.words[+a]; const { openWord } = await import('./sheet.js'); openWord({ ...w, pos: '', tail: '', title: m.title, y: m.y, ctx: '' }); },

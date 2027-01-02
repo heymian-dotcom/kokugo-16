@@ -14,6 +14,7 @@ import { watch } from './ai-ui.js';
 let st = null, onDone = null, tick = null;
 export const flat = () => st.parts.flatMap(p => p.qs);
 export function openQuiz(s, done) { const old = live.quiz[s.id]; st = old && !old.done ? Object.assign(old, { parts: s.parts, title: s.title }) : { a: {}, ck: {}, fb: {}, got: null, done: false, t0: 0, ...s }; live.quiz[s.id] = st; onDone = done; clearInterval(tick); if (st.t0 && !st.done) startTick(); }
+export function stopQuiz() { clearInterval(tick); tick = null; }
 export const quizState = () => st;
 const LETTER = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ'];
 const right = (q, v) => q.k === 'mc' ? v === q.a : q.k === 'kana' ? !!v && [q.a, ...(q.alt || [])].some(a => sameReading(v, a)) : q.k === 'kanji' ? !!v && [q.a, ...(q.alt || [])].some(a => norm(a) === norm(v)) : null;

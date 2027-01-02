@@ -31,7 +31,7 @@ function check(v, text, answer) {
 export function openTutor({ text, goal, unit }) {
   if (!cloud.in || !text.trim() || $('#tutor')) return;
   const d = document.createElement('dialog');
-  d.id = 'tutor'; d.setAttribute('aria-label','雙師練習'); document.body.append(d);
+  d.id = 'tutor'; d.setAttribute('aria-label','雙師練習'); document.body.append(d); globalThis.__k16Dialog?.(d);
   let mode = 0, dual = null, author = 'gpt', q, answer = '', reviews = {}, errors = {}, msg = '', personal = false, previous = '', ac;
   const off = onCloud(() => { if (!cloud.in) d.close(); });
   const close = () => d.close();

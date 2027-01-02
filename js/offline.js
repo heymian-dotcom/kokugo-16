@@ -16,11 +16,13 @@ const open = () => opening ||= new Promise((ok, no) => {
 const at = async (name, mode, f) => { const d = await open(), t = d.transaction(name, mode), done = new Promise((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(new CloudError(t.error?.name === 'QuotaExceededError' ? 'no_space' : 'no_store')); }); done.catch(() => {}); const v = await f(t.objectStore(name)); if (mode === 'readwrite') await done; return v; };
 /** 清走過本機記錄：之前下載的也不可以留 */
 async function clean(d) {
-  if (!store.cut) return d; const t = d.transaction(['clips', 'packs', 'takes'], 'readwrite'), P = await wrap(t.objectStore('packs').getAll()), T = await wrap(t.objectStore('takes').getAll());
-  if ([...P, ...T].some(x => x.at < store.cut)) for (const s of ['clips', 'packs', 'takes']) t.objectStore(s).clear(); return d;
+  if (!store.cut) return d; const t = d.transaction(['clips', 'packs', 'takes'], 'readwrite'), done = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); done.catch(() => {});
+  const P = await wrap(t.objectStore('packs').getAll()), T = await wrap(t.objectStore('takes').getAll());
+  if ([...P, ...T].some(x => x.at < store.cut)) { for (const s of ['clips', 'packs', 'takes']) t.objectStore(s).clear(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); have.clear(); }
+  await done; return d;
 }
 /** 全部刪除 */
-export const wipe = async () => { for (const s of ['clips', 'packs', 'takes']) await at(s, 'readwrite', o => { o.clear(); }); urls.clear(); have.clear(); };
+export const wipe = async () => { for (const s of ['clips', 'packs', 'takes']) await at(s, 'readwrite', o => { o.clear(); }); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); have.clear(); };
 
 export const keyOf = (text, { voice = '', style = '' } = {}) => JSON.stringify([text, voice, style]);
 const urls = new Map(), have = new Set();
@@ -53,7 +55,7 @@ async function fetchAll(L, { id, title, kind, go, data, signal, onStep } = {}) {
     for (let k; !bad && (k = queue.shift()) !== undefined;) {
       if (signal?.aborted) throw new CloudError('cancelled'); const x = want.get(k); let c = have.has(k) ? await at('clips', 'readonly', s => wrap(s.get(k))).catch(() => null) : null;
       for (let n = 0; !c; n++) {
-        try { const v = await voiceOf(x.text, { ...x.opt }), buf = await (await fetchMedia(v.id, signal)).arrayBuffer(); c = { k, buf, ms: v.ms, n: buf.byteLength }; await at('clips', 'readwrite', s => { s.put(c); }); have.add(k); }
+        try { const v = await voiceOf(x.text, { ...x.opt, signal }), buf = await (await fetchMedia(v.id, signal)).arrayBuffer(); c = { k, buf, ms: v.ms, n: buf.byteLength }; await at('clips', 'readwrite', s => { s.put(c); }); have.add(k); }
         catch (e) { c = null; if (signal?.aborted) throw new CloudError('cancelled'); if (LATER.includes(e?.code) && n < 5) { await nap((e.retry || 2 ** n) * 1000, signal); continue; } if (STOP.includes(e?.code) || miss.length > 5 && miss.length > done / 2) { bad = e; throw e; } miss.push(k); break; }
       }
       done++; size += c?.n || 0; onStep?.({ done, all: keys.length, size });
@@ -70,7 +72,7 @@ let running = 0;
 /** 刪除一份，連同只有它用的句子；沒有下載在進行時，順便清走不屬於任何一份的 */
 export async function dropPack(id) {
   const all = await packs(), me = all.find(p => p.id === id); if (!me) return; const others = new Set(all.filter(p => p !== me).flatMap(p => p.keys));
-  const K = running ? me.keys : await at('clips', 'readonly', s => wrap(s.getAllKeys())); await at('clips', 'readwrite', s => { for (const k of K) if (!others.has(k)) { s.delete(k); have.delete(k); urls.delete(k); } }); await at('packs', 'readwrite', s => { s.delete(id); });
+  const K = running ? me.keys : await at('clips', 'readonly', s => wrap(s.getAllKeys())); await at('clips', 'readwrite', s => { for (const k of K) if (!others.has(k)) { s.delete(k); have.delete(k); const u = urls.get(k); if (u) { URL.revokeObjectURL(u); urls.delete(k); } } }); await at('packs', 'readwrite', s => { s.delete(id); });
 }
 export const mb = n => n < 100000 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`;
 
@@ -85,9 +87,10 @@ export const dropTake = id => at('takes', 'readwrite', s => { s.delete(id); }).c
 export const storeMsg = e => ({ no_space: '這部裝置的空間不夠，先刪除一些已下載的聲音。', no_store: '瀏覽器不准在這部裝置存放聲音（可能是私密瀏覽），仍然可以連線收聽。' })[e?.code] || '';
 
 // —— 裝置語音：AI 語音讀錯或讀不到一句時頂上 ——
+let liveUtt = null;
 export function deviceSay(text, { rate = 1, lang = 'ja' } = {}) {
   const S = globalThis.speechSynthesis; if (!S || document.hidden) return null; // 鎖屏時裝置語音不會出聲，不等它
   const V = S.getVoices(), v = V.find(x => lang === 'ja' ? /^ja/i.test(x.lang) : /^(zh-HK|yue)/i.test(x.lang)) || (lang === 'ja' ? null : V.find(x => /^zh/i.test(x.lang))); if (!v) return null;
-  const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = rate; let t; const p = new Promise(ok => { u.onend = u.onerror = ok; t = setTimeout(ok, 4000 + text.length * 450 / rate); }).finally(() => clearTimeout(t)); p.cancel = () => S.cancel(); S.cancel(); S.speak(u); return p;
+  const u = liveUtt = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = rate; let t; const p = new Promise(ok => { const done = () => { if (liveUtt === u) liveUtt = null; ok(); }; u.onend = u.onerror = done; t = setTimeout(() => { S.cancel(); done(); }, 4000 + text.length * 450 / rate); }).finally(() => clearTimeout(t)); p.cancel = () => { clearTimeout(t); if (liveUtt === u) liveUtt = null; S.cancel(); }; S.cancel(); S.speak(u); return p;
 }
 export const signedIn = () => cloud.in;

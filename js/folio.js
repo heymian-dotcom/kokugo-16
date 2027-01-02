@@ -93,6 +93,7 @@ function refresh(c) {
   if (max >= 2) { clearTimeout(c.stay); c.stay = 0; }
   else if (c.key && !c.stayed) c.stay ||= setTimeout(() => { c.stayed = true; save(c); }, STAY);
 }
+export function syncSpot() { if (current) refresh(current); }
 function focus(c, open, menu = false) {
   const { b, frame } = c, spot = anchor(b);
   frame.classList.toggle('focused', open);
@@ -109,6 +110,7 @@ function focus(c, open, menu = false) {
   if (!open) {
     release();
     if (c.koten) {
+      b.style.clipPath = '';
       unmountReader(true); frame.replaceWith(b); b.scrollIntoView({block:'center'}); return;
     }
   }
@@ -132,7 +134,7 @@ export function unmountReader(clear = false) {
 export function mountReader(info) {
   const koten = info?.koten || pending?.koten;
   if (koten && !info) info = pending;
-  const b = koten ? $(`[data-koten="${koten}"]`) : $('#txt'); if (!b || !info) { pending = null; return; }
+  const b = koten ? $(`[data-koten="${koten}"]`) : $('#txt'); if (!b || !info || b.closest('#lv')) { pending = null; return; }
   const { id, title, part } = info, key = book.text[id] ? 't-' + id : '';
   const prior = pending?.id === id ? pending : null; pending = null;
   const p = store.prog[key], v = vertical(b);
@@ -189,9 +191,14 @@ export function mountReader(info) {
     const dir = { ArrowLeft:v ? 1 : -1, ArrowRight:v ? -1 : 1, PageDown:1, PageUp:-1 }[e.key];
     if (dir) { e.preventDefault(); turn(dir); }
   }, opts);
-  c.observer = new ResizeObserver(() => { restore(b,c.spot); refresh(c); });
+  let lastW = b.clientWidth, lastH = b.clientHeight;
+  c.observer = new ResizeObserver(() => {
+    if (b.clientWidth === lastW && b.clientHeight === lastH) return;
+    lastW = b.clientWidth; lastH = b.clientHeight;
+    restore(b,c.spot); refresh(c);
+  });
   c.observer.observe(b);
-  document.fonts.ready.then(() => { if (c === current) { restore(b,c.spot); refresh(c); } });
+  document.fonts.ready.then(() => { if (c === current && !c.jumped) { restore(b,c.spot); refresh(c); } });
 }
 function panel(c) {
   const el = $('.type-panel',c.frame);
@@ -228,9 +235,10 @@ async function practice() {
     if (current === c) openTutor({ text:text.trim(), goal:t?.q || book.unit[unit]?.meate || '', unit });
   } catch { toast('練習載入不到，檢查網絡後再試。'); }
 }
+export function markJumped() { if (current) { current.jumped = true; refresh(current); } }
 export const folioActs = {
   bookmark:() => {
-    const { key, b, part, frame } = current, p = store.prog[key];
+    const { key, b, part, frame } = current, p = store.prog[key] || {};
     saveItem('prog',key,{ ...p, bookmarks:{ ...p.bookmarks, [part]:anchor(b) } });
     $('[data-act=return-mark]',frame).disabled = false;
     toast('已記下這一頁');

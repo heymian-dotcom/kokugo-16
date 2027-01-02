@@ -76,17 +76,17 @@ function serverView() {
        <a class="btn" href="https://shell.cloud.google.com/?show=terminal" target="_blank" rel="noopener noreferrer">開啟 Cloud Shell ↗</a></div>
        <p>如果要同時加入 Claude 金鑰，請改用<a href="guide.html#claude" target="_blank" rel="noopener">選單第 6 項</a>。</p>
        <p>完成後回來再按「檢查更新」。</p></details>` : ''}
-      ${ready ? html`<p class="note">要驗證模型和朗讀，請${cloud.in ? html`<a href="#aitest">執行 AI 自我測試</a>` : html`<a href="#login">以擁有者登入</a>`}。</p>` : html`<a href="guide.html#s3">設定擁有者</a>`}
+      ${ready ? html`<p class="note">要驗證模型和朗讀，請${cloud.in ? html`<a href="#aitest">執行 AI 自我測試</a>` : html`<a href="#login">以擁有者登入</a>`}。</p>` : html`<a href="guide.html#s2">設定擁有者</a>`}
     `}
   </div>`;
 }
 function contents() {
   const state = checking ? '檢查中…' : applying ? '更新中…' : !site ? '尚未確認' : fresh() ? '有新版本' : order(site)<0 ? '網站同步中' : '已是最新版本';
-  return html`<div class="row sp"><h2>國語十六年</h2>${badge(state, fresh() || !site && !!message)}</div>
+  return html`<div class="row sp"><h2>國語十六年</h2><span aria-live="polite">${badge(state, fresh() || !site && !!message)}</span></div>
     <dl><div><dt>目前版本</dt><dd>${current.label}</dd></div>
     ${site && order(site)!==0 ? html`<div><dt>網站版本</dt><dd>${site.label}</dd></div>` : ''}</dl>
-    ${restored ? html`<p class="release-msg">${restored}</p>` : ''}
-    ${message ? html`<p class="note">${message}</p>` : ''}
+    ${restored ? html`<p class="release-msg" role="status">${restored}</p>` : ''}
+    ${message ? html`<p class="note" role="status">${message}</p>` : ''}
     ${fresh() ? html`<p class="note">確認後會重新載入網頁，保留學習記錄、書籤和設定。請先完成正在進行的錄音或課堂。</p>` : ''}
     <div class="row">
       ${fresh() ? html`<button class="pri" data-act="apply-update" ${raw(checking || applying ? 'disabled' : '')}>${applying ? '正在更新…' : '確認更新'}</button>` : ''}
@@ -95,13 +95,17 @@ function contents() {
     </div>
     ${serverView()}`;
 }
-export const versionPanel = () => html`<section id="release" aria-label="版本與更新" aria-live="polite">${contents()}</section>`;
+export const versionPanel = () => html`<section id="release" aria-label="版本與更新">${contents()}</section>`;
 const roomLink = () => html`<a href="#prefs">${fresh() ? '有新版本 · 查看更新' : '國語十六年 ' + current.label}　›</a>`;
 export const roomVersion = () => html`<div id="room-version">${roomLink()}</div>`;
 
 function draw() {
   const el=$('#release');
-  if (el) put(el,contents());
+  if (el) {
+    const open=[...el.querySelectorAll('details')].map(d=>d.open);
+    put(el,contents());
+    el.querySelectorAll('details').forEach((d,i)=>{ if (open[i]) d.open=true; });
+  }
   put($('#room-version'),roomLink());
   const b=$('[data-nav=prefs]');
   b?.classList.toggle('has-update',!!fresh());
@@ -109,10 +113,11 @@ function draw() {
 }
 
 // 只連到本站及固定的 Cloud Run 狀態頁，不夾帶登入資料。
-async function get(path, read, cache='no-store', wait=12000) {
+async function get(path, read, cache='no-store', wait=12000, allow404=false) {
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),wait);
   try {
     const r=await fetch(path,{cache,credentials:'omit',signal:controller.signal,referrerPolicy:'no-referrer',redirect:'error'});
+    if (allow404 && r.status===404) return null;
     if (!r.ok) throw Error('network');
     return await read(r);
   } finally { clearTimeout(timer); }
@@ -166,7 +171,8 @@ async function check(manual=false) {
 // 不動其他網站、個人資料、離線聲音或任何儲存區的其餘內容。
 async function refreshFiles() {
   const root=new URL('./',location.href).href;
-  const files=new Set(['./','index.html','js/boot.js','js/app.js','css/app.css','data/index.json']);
+  const core=new Set(['./','index.html','js/boot.js','js/app.js','css/app.css','data/index.json']);
+  const files=new Set(core);
   for (const entry of performance.getEntriesByType('resource')) {
     if (!entry.name.startsWith(root)) continue;
     const path=entry.name.slice(root.length).split('?')[0];
@@ -184,7 +190,7 @@ async function refreshFiles() {
         }
         if (!text.length || /^\s*</.test(text)) throw Error('asset');
         if (path==='data/index.json' && !Array.isArray(JSON.parse(text).units)) throw Error('index');
-      },'reload',20000);
+      },'reload',20000,!core.has(path));
     }
   }));
 }

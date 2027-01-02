@@ -19,7 +19,8 @@ import { tokenize } from './tok.js';
 export { SEG, split, plainOf as bareOf } from './jp.js';
 export const kanaOf = m => m.replace(SEG, '$3');
 let KM = null;
-export const yomiReady = () => kanjiMap().then(m => { KM = m; });
+export const isYomiReady = () => !!KM;
+export const yomiReady = () => kanjiMap().then(m => { KM = m; memo.clear(); heads.clear(); });
 const easy = c => (KM?.get(c)?.g ?? 9) <= 7; // 常用漢字
 
 /** 人人會讀的熟字訓；換成假名反而奇怪 */

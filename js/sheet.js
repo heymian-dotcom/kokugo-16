@@ -1,4 +1,4 @@
-import { $, html, put, toast, hash } from './dom.js';
+import { $, html, raw, put, toast, hash } from './dom.js';
 import { store, saveItem, dropItem } from './store.js';
 import { kanjiMap, scan, look } from './dict.js';
 import { hasKanji, pitch, ruby, toHira } from './jp.js';
@@ -19,7 +19,7 @@ function draw() {
   <div class="row note">${c.p >= 0 ? pitch(c.r, c.p) : c.r && c.r !== c.w ? html`<span lang="ja">${c.r}</span>` : ''}${c.pos ? html`<span class="tag" lang="ja">${c.pos}</span>` : ''}${c.why ? html`<span class="tag">${c.why}</span>` : ''}${c.surf && c.surf !== c.w ? html`<span>課文寫作「<span lang="ja">${c.surf}</span>」</span>` : ''}</div>
   <div class="gl">${c.zh ? html`<b>中</b><span class="z">${c.zh}</span>` : ''}${c.en ? html`<b>EN</b><span lang="en">${c.en}</span>` : ''}${c.ko ? html`<b>韓</b><span lang="ko">${c.ko}</span>` : ''}${c.n ? html`<b>註</b><span>${c.n}</span>` : ''}${c.m ? html`<b>日</b><span lang="ja">${c.m}</span>` : ''}</div>
   ${!c.zh && !c.en && c.busy ? html`<p class="think">查字典</p>` : ''}${!c.zh && !c.en && !c.busy ? html`<p class="note">字典裏沒有這個詞，可能是人名、地名或自造詞。</p>` : ''}
-  <div class="row"><button class="vo" data-act="say-word">讀出來</button><button data-act="keep-word">${known(id) ? '✓ 已在生詞簿' : '加入生詞簿'}</button><button class="ai" data-act="ask-line">這句怎樣解？</button>${cloud.in ? html`<button data-act="seidoku.usage" data-arg="${c.w}|${c.r || ''}" data-ctx="${c.ctx || ''}" data-card="${JSON.stringify({ w: c.w, r: c.r, zh: c.zh, en: c.en, ko: c.ko, n: c.n, p: c.p, pos: c.pos, surf: c.surf, ctx: c.ctx, title: c.title, y: c.y })}">在作品裏怎樣用</button>` : ''}</div>
+  <div class="row">${c.w ? html`<button class="vo" data-act="say-word">讀出來</button><button data-act="keep-word" ${raw(c.defining ? 'disabled' : '')}>${known(id) ? '✓ 已在生詞簿' : '加入生詞簿'}</button>` : ''}<button class="ai" data-act="ask-line">這句怎樣解？</button>${cloud.in && c.w ? html`<button data-act="seidoku.usage" data-arg="${c.w}|${c.r || ''}" data-ctx="${c.ctx || ''}" data-card="${JSON.stringify({ w: c.w, r: c.r, zh: c.zh, en: c.en, ko: c.ko, n: c.n, p: c.p, pos: c.pos, surf: c.surf, ctx: c.ctx, title: c.title, y: c.y })}">在作品裏怎樣用</button>` : ''}</div>
   <div id="ai-out"></div>${cloud.in ? html`<div id="use-out"></div>` : ''}
   ${c.kan?.length ? html`<div style="margin-top:14px">${c.kan.map(kanjiRow)}</div>` : ''}
   ${c.more?.length ? html`<details ${c.busy ? '' : ''}><summary>字典其他義項、其他切法</summary>${c.more.map(x => html`<div class="yaku"><b lang="ja">${ruby(x.form, x.r)}</b> ${x.why ? html`<span class="tag">${x.why}</span>` : ''}${x.zh ? html`<div>${x.zh}</div>` : ''}<ol lang="en" style="margin:4px 0;padding-inline-start:20px">${x.s.slice(0, 6).map(s => html`<li>${s[0] ? html`<span class="tag" lang="ja">${s[0]}</span> ` : ''}${s[1]}</li>`)}</ol></div>`)}</details>` : ''}`); if (tip) $('#sheet').append(tip); // 提示放在卡內，重畫時不要一起抹掉
@@ -42,11 +42,12 @@ export async function openWord(o) {
 }
 export const sheetActs = {
   'close-sheet': () => { asking?.stop(); cur = null; $('#sheet').close(); document.querySelectorAll('.t.sel').forEach(e => e.classList.remove('sel')); },
-  'say-word': () => { if (cur) say(cur.r || cur.w, { id: 'word' }).catch(() => {}); },
-  'keep-word': async (_, b) => {
-    const c = cur, id = ownId(c.w, c.r); if (known(id)) { dropItem('own', id); toast('已由生詞簿移除'); draw(); return; }
-    saveItem('own', id, { w: c.w, r: c.r || '', zh: c.zh || '', en: (c.en || '').slice(0, 200), ko: c.ko || '', n: c.n || '', ctx: (c.ctx || '').slice(0, 160), src: c.title || '', at: Date.now() }); toast('已加入生詞簿，會安排溫習'); draw();
-    if (!c.zh && aiReady()) { b.disabled = true; try { const v = await defineWord(c); if (store.own[id]) saveItem('own', id, { ...store.own[id], zh: v.zh, ko: store.own[id].ko || v.ko, n: v.n, r: store.own[id].r || v.r }); if (cur === c) { Object.assign(c, { zh: v.zh, ko: c.ko || v.ko, n: v.n }); draw(); } } catch { /* 沒有中文解釋也照樣保存 */ } }
+  'say-word': () => { if (cur?.w) say(cur.r || cur.w, { id: 'word' }).catch(() => {}); },
+  'keep-word': async () => {
+    const c = cur; if (!c?.w || c.defining) return; const id = ownId(c.w, c.r); if (known(id)) { dropItem('own', id); toast('已由生詞簿移除'); draw(); return; }
+    saveItem('own', id, { w: c.w, r: c.r || '', zh: c.zh || '', en: (c.en || '').slice(0, 200), ko: c.ko || '', n: c.n || '', ctx: (c.ctx || '').slice(0, 160), src: c.title || '', at: Date.now() }); toast('已加入生詞簿，會安排溫習');
+    if (!c.zh && aiReady()) { c.defining = true; draw(); try { const v = await defineWord(c); if (store.own[id]) saveItem('own', id, { ...store.own[id], zh: v.zh, ko: store.own[id].ko || v.ko, n: v.n, r: store.own[id].r || v.r }); if (cur === c) Object.assign(c, { zh: v.zh, ko: c.ko || v.ko, n: v.n }); } catch { /* 沒有中文解釋也照樣保存 */ } finally { c.defining = false; if (cur === c) draw(); } }
+    else draw();
   },
   'ask-line': async (_, b) => {
     const c = cur, w = asking = watch('#ai-out', '老師在看這一句'), here = () => cur === c && $('#ai-out'); c.asked = true; b.disabled = true;

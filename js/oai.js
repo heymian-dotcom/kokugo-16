@@ -65,7 +65,7 @@ for (const code of Object.keys(CURE)) aiMessage({ code }); // 存了檔的錯誤
 /** 串流開始後的上游錯誤碼 → 本站的錯誤碼 */
 function upstream(err = {}) {
   const c = String(err.code || err.type || ''), code = /^(upstream_|budget)/.test(c) ? c : c === 'stream_cut' ? 'interrupted' : c === 'bad_output' ? 'bad_json' : /rate_limit|slow_down|overloaded/.test(c) ? 'upstream_busy' : /credit|billing|spend_limit|usage_limit|quota/.test(c) ? 'upstream_quota' : /policy|invalid_prompt|moderation/.test(c) ? 'upstream_refused' : /model_not_found/.test(c) ? 'upstream_model' : /image/.test(c) ? 'bad_image' : /audio/.test(c) ? 'bad_audio' : 'upstream_error';
-  return new CloudError(code, { message: c, model: err.model });
+  return new CloudError(code, { message: c, model: err.model, by: err.by });
 }
 
 // —— Responses ——
@@ -140,7 +140,7 @@ async function answer({ by, task = 'chat', model = 'main', effort = 'medium', sy
   const head = []; if (system) head.push(dev(system, system.length > 1200)); if (context) head.push(dev(context)); // 前綴少於 1,024 tokens 不能快取
   const talk = typeof input === 'string' ? [{ role: 'user', content: input }] : [...input], usage = { input_tokens: 0, output_tokens: 0 };
   const kit = tools?.map(t => t.type && t.type !== 'function' ? t : { type: 'function', strict: true, ...t, parameters: tight(t.parameters || { type: 'object', properties: {} }) });
-  const plain = task === 'selftest'; const claude = by === 'claude'; let push = plain && !claude ? effort : claude ? 'max' : FULL[effort] || effort, room = claude ? 128000 : plain ? max : Math.max(max, ROOM[push] || 0); // 自我測試只看通不通
+  const plain = task === 'selftest'; const claude = by === 'claude'; let push = plain ? effort : claude ? 'max' : FULL[effort] || effort, room = plain ? max : claude ? 128000 : Math.max(max, ROOM[push] || 0); // 自我測試只看通不通
   const long = !!kit || talk.length > 2; let use = null; if (!have) models(); // 不等它：第一次先照預設，沒有權限時會自動換
   for (let step = 0; ; step++) {
     const last = kit && step >= steps, call = m => claude ? once(claudeBody({ task, system, context, input: talk, schema: schema && tight(schema), tools: kit, last, effort: push, max: room }), { signal, onText, onStep, path: '/v1/claude' }) : once({
@@ -194,14 +194,14 @@ export const tryAgain = (text, opt) => { const k = speech(text, opt); if (nope.d
 export function voiceOf(text, { fresh, signal, ...opt } = {}) {
   const key = speech(text, opt), { voice, style, engine, model } = opt; if (force.delete(key)) fresh = true; if (!fresh && said.has(key)) return said.get(key);
   if (!fresh && nope.has(tag(key))) return Promise.reject(new CloudError('upstream_error', { upstream: 'transcript_mismatch' }));
-  const p = api('/v1/speak', { body: { text, voice, style, engine, model, fresh }, signal, wait: 420000 }).then(v => { if (nope.delete(tag(key))) keepNope(); return v; }).catch(e => { said.delete(key); if (e.upstream === 'transcript_mismatch') { nope.set(tag(key), Date.now()); keepNope(); } throw e; }); said.set(key, p); if (said.size > 400) said.delete(said.keys().next().value); return p;
+  const p = api('/v1/speak', { body: { text, voice, style, engine, model, fresh }, signal, wait: 560000 }).then(v => { if (nope.delete(tag(key))) keepNope(); return v; }).catch(e => { said.delete(key); if (e.upstream === 'transcript_mismatch') { nope.set(tag(key), Date.now()); keepNope(); } throw e; }); said.set(key, p); if (said.size > 400) said.delete(said.keys().next().value); return p;
 }
 /** 合成一句 → 可播放的 blob URL */
 export const speak = (text, opt) => voiceOf(text, opt).then(v => mediaURL(v.id));
 /** 錄音 → 文字。要檢查讀音時不可以給課文作 prompt 或 keywords，否則讀錯也會被寫成對的 */
 export async function transcribe(blob, { prompt, keywords, lang = 'ja', signal } = {}) {
   const q = new URLSearchParams({ lang }); if (prompt) q.set('prompt', prompt); if (keywords?.length) q.set('keywords', keywords.join(','));
-  const go = b => api('/v1/transcribe?' + q, { body: b, type: (b.type || 'audio/webm').split(';')[0], signal, wait: 180000 }).then(v => String(v.text || ''));
+  const go = b => api('/v1/transcribe?' + q, { body: b, type: (b.type || 'audio/webm').split(';')[0], signal, wait: 290000 }).then(v => String(v.text || ''));
   return during(async () => { try { return await go(blob); } catch (e) { if (!['bad_request', 'upstream_error'].includes(e.code) || /wav/.test(blob.type)) throw e; return go(await toWav(blob)); } }); // 個別瀏覽器的錄音格式上游解不開
 }
 /** 生成圖像 → media id */
@@ -266,7 +266,7 @@ let picking = null;
 /** 選相（camera：直接開鏡頭）→ {blob, w, h}；取消傳回 null。要在按鈕的處理函數內直接呼叫 */
 export function pickPhoto({ camera = false, side = 2048 } = {}) {
   picking?.(null); const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/jpeg,image/png,image/webp'; if (camera) i.capture = 'environment'; // 不列 HEIC，iPhone 會自動交 JPEG
-  return new Promise((ok, bad) => { const end = v => { if (picking === end) picking = null; i.remove(); ok(v); }; picking = end; i.hidden = true; document.body.append(i); i.oncancel = () => end(null); i.onchange = () => { const f = i.files?.[0]; f ? shrink(f, { side }).then(end, e => { end(null); bad(e); }) : end(null); }; i.click(); });
+  return new Promise((ok, bad) => { const drop = () => { if (picking === end) picking = null; i.remove(); }; const end = v => { drop(); ok(v); }; picking = end; i.hidden = true; document.body.append(i); i.oncancel = () => end(null); i.onchange = () => { const f = i.files?.[0]; f ? shrink(f, { side }).then(end, e => { drop(); bad(e); }) : end(null); }; i.click(); });
 }
 /** 重畫成 JPEG：轉正方向、縮到長邊 side、去除 EXIF（拍攝地點）。crop：{x,y,w,h}，0–1；turn：順時針 90 度的次數 */
 export async function shrink(file, { side = 2048, crop, turn = 0, quality = 0.88 } = {}) {

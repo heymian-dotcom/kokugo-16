@@ -10,8 +10,9 @@ import { unitView, unitActs, unitInput, unitChange } from './unit.js';
 import { kanjiView, oneKanji, fiftyView, kanjiActs } from './kanji.js';
 import { reviewView, reviewActs } from './review.js';
 import { sounds, paste, project, prefs, toolActs, toolInput, toolChange } from './tools.js';
-import { quizActs, quizInput, quizChange, setDraw } from './quiz.js';
-import { readerActs, readerChange, tapText, shown, detachTrack } from './reader.js';
+import { quizActs, quizInput, quizChange, setDraw, stopQuiz } from './quiz.js';
+import { readerActs, readerChange, tapText, shown, clearShown, detachTrack } from './reader.js';
+import { kanjiMap } from './dict.js';
 import { unmountReader, mountReader } from './folio.js';
 import { sheetActs } from './sheet.js';
 import { dropItem } from './store.js';
@@ -40,15 +41,15 @@ const main = $('#main');
 function parse() { let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch { /* 壞的百分號：照原文找，找不到就回教室 */ } h ||= 'room'; for (const [p, v, n] of ROUTES) if (p.endsWith('-') ? h.startsWith(p) : h === p || h.startsWith(p + '-')) return [v, h.slice(p.length).replace(/^-/, ''), n, h]; return [room, '', 'room', 'room']; }
 function paint() {
   const a = document.activeElement, id = main.contains(a) && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-  detachTrack(); unmountReader(); put(main, view.render()); if (cloud.in && $('#main [data-act^="narrate."]')) bring('narrate').catch(() => {}); // 先下載：按下「聽老師讀」時才下載的話，iPhone 會當作不是手勢而擋住聲音
+  detachTrack(); unmountReader(); clearShown(); put(main, view.render()); if (cloud.in && $('#main [data-act^="narrate."]')) bring('narrate').catch(() => {}); // 先下載：按下「聽老師讀」時才下載的話，iPhone 會當作不是手勢而擋住聲音
   view.mount?.(); mountReader(shown()); const c = $('.steps [aria-current]'); if (c) c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.clientWidth / 2; // 學年列捲到目前的年級
   if (id && $('#' + CSS.escape(id))) { const e = $('#' + CSS.escape(id)); e.focus({ preventScroll: true }); try { sel && e.setSelectionRange(...sel); } catch { /* 選單沒有游標 */ } }
 }
 for (const [, v] of ROUTES) v.draw = () => { if (view === v) paint(); };
 setDraw(() => paint());
 async function route() {
-  const [v, arg, n, h] = parse(), t = ++turn, same = h.split('--')[0] === last.split('--')[0]; if (!same) { unmountReader(true); hush(); view?.leave?.(); } if ($('#sheet').open) $('#sheet').close();
-  const slow = setTimeout(() => { if (t === turn) { detachTrack(); unmountReader(); put(main, html`<div class="band"><p class="think">正在翻到那一頁</p></div>`); } }, 250);
+  const [v, arg, n, h] = parse(), t = ++turn, same = h.split('--')[0] === last.split('--')[0]; if (!same) { unmountReader(true); clearShown(); stopQuiz(); hush(); view?.leave?.(); } if ($('#sheet').open) $('#sheet').close();
+  const slow = setTimeout(() => { if (t === turn) { detachTrack(); unmountReader(); clearShown(); put(main, html`<div class="band"><p class="think">正在翻到那一頁</p></div>`); } }, 250);
   try { await v.need?.(); if (t !== turn) return; await v.enter?.(arg); clearTimeout(slow); if (t !== turn) return; view = v; nav = n; paint(); }
   catch (e) { clearTimeout(slow); if (t !== turn) return; console.error(e); put(main, html`<div class="band"><h1>這一頁打不開</h1><p style="margin:12px 0">可能是網絡中斷。</p><button class="pri" data-act="retry">再試一次</button></div>`); }
   $$('[data-nav]').forEach(e => e.dataset.nav === nav ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'));
@@ -63,11 +64,11 @@ function fire(table, kind, name, ...a) {
   const [k, act] = name.split('.'); if (!act || !MODS[k]) return;
   mods[k] ? mods[k][kind]?.[act]?.(...a) : bring(k).then(m => m[kind]?.[act]?.(...a)).catch(() => toast('這項功能載入不到，檢查網絡後再試'));
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { if (b.tagName !== 'INPUT') hideToast(); fire(ACTS, 'acts', b.dataset.act, b.dataset.arg, b, e); return; } if (e.target.closest('.txt') && !e.target.closest('a,button')) tapText(e); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { if (b.tagName === 'A' && (b.dataset.act === 'seidoku.src' || b.dataset.act === 'marking.to')) e.preventDefault(); if (b.tagName !== 'INPUT') hideToast(); fire(ACTS, 'acts', b.dataset.act, b.dataset.arg, b, e); return; } if (e.target.closest('.txt') && !e.target.closest('a,button')) tapText(e); });
 document.addEventListener('input', e => fire(INPUT, 'input', e.target.dataset.input, e.target.value, e.target.dataset.arg, e.target));
 document.addEventListener('change', e => fire(CHANGE, 'change', e.target.dataset.change, e.target.value, e.target.dataset.arg, e.target));
 document.addEventListener('submit', e => { e.preventDefault(); fire(SUBMIT, 'submit', e.target.dataset.submit, e.target); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet').open) sheetActs['close-sheet'](); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet').open) { e.stopImmediatePropagation(); sheetActs['close-sheet'](); } });
 addEventListener('hashchange', route);
 // 存檔狀態。其他裝置的設定和記錄隨時會到：登入頁不重畫，免得打到一半的密碼不見了；延遲重畫只限當時那一頁
 const SYNC = { busy: '儲存中', retry: '稍後再存', local: '只存在這部裝置', wait: '', ok: '' };
@@ -77,9 +78,21 @@ let map = null; const orig = new WeakMap();
 const skip = n => n.parentElement?.closest('[lang=ja],[lang=ko],[lang=en],script,style,textarea');
 function conv(root) { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { if (!n.data.trim() || skip(n)) continue; const s = n.data, r = s.replace(/[㐀-鿿]/g, c => map.get(c) || c); if (r !== s) { orig.set(n, s); n.data = r; } } }
 function revert() { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (orig.has(n)) n.data = orig.get(n); }
-const ob = new MutationObserver(L => { for (const m of L) for (const n of m.addedNodes) if (n.nodeType === 1) conv(n); else if (n.nodeType === 3 && !skip(n) && n.parentElement) { const s = n.data, r = s.replace(/[㐀-鿿]/g, c => map.get(c) || c); if (r !== s) n.data = r; } });
-let mode = 'hk';
-async function zhMode() { const want = store.prefs.zh; if (want === mode) return; mode = want; if (want === 'cn') { const [a, b] = await load('t2s.json'); map = new Map([...a].map((c, i) => [c, [...b][i]])); conv(document.body); ob.observe(document.body, { childList: true, subtree: true }); document.documentElement.lang = 'zh-Hans'; } else { ob.disconnect(); revert(); document.documentElement.lang = 'zh-Hant-HK'; } }
+const ob = new MutationObserver(L => { for (const m of L) for (const n of m.addedNodes) if (n.nodeType === 1) conv(n); else if (n.nodeType === 3 && !skip(n) && n.parentElement) { const s = n.data, r = s.replace(/[㐀-鿿]/g, c => map.get(c) || c); if (r !== s) { orig.set(n, s); n.data = r; } } });
+let mode = 'hk', zhTurn = 0;
+async function zhMode() {
+  const want = store.prefs.zh; if (want === mode) return;
+  const me = ++zhTurn;
+  if (want === 'cn') {
+    try {
+      if (!map) { const [a, b] = await load('t2s.json'); map = new Map([...a].map((c, i) => [c, [...b][i]])); }
+      if (me !== zhTurn || store.prefs.zh !== 'cn') return;
+      mode = 'cn'; conv(document.body); ob.observe(document.body, { childList: true, subtree: true }); document.documentElement.lang = 'zh-Hans';
+    } catch { if (me === zhTurn) mode = 'hk'; }
+  } else {
+    mode = 'hk'; ob.disconnect(); revert(); document.documentElement.lang = 'zh-Hant-HK';
+  }
+}
 
 const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : cloudUse(n).catch(() => null);
 const plug = () => { connect(use); initVoice(use).catch(() => {}); initAI(use).catch(() => {}); initMic(use).catch(() => {}); };
@@ -87,6 +100,7 @@ const start = async d => {
   if (d?.live) Object.assign(live, d.live); loadLocal(); restoreUpdate(); zhMode();
   try { await openBook(); } catch { $('#boot').textContent = '教科書載入不到，檢查網絡後重新整理。'; return; }
   if (cloud.in) dress(); await route(); startUpdates();
+  kanjiMap().then(() => { if (store.prefs.furi === 'grade' && $('#txt') && view && !Object.values(ownerViews).includes(view)) paint(); }).catch(() => {});
   plug(); onCloud(() => { // 登入或登出：不用重新整理，換一批能力，本機記錄照留
     plug(); if (cloud.expired) toast('登入已過期，要用 AI 老師請重新登入');
     if (!cloud.in && Object.values(aiViews).includes(view)) view.leave(); // 登出時一定要關掉咪和鏡頭

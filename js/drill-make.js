@@ -117,13 +117,13 @@ export async function readOK(t, r) {
 async function sane(q, M) {
   const m = M.get(q.src); if (!m) return '沒有這個素材編號'; const T = q.type, sen = String(q.sentence).trim(), g = String(q.target), a = String(q.answer).trim();
   if (sen.length < 6 || !m.ja.includes(sen)) return '句子和素材不是逐字一樣'; if (!g || sen.split(g).length !== 2) return 'target 不在句子裏，或者出現多於一次';
-  const o = [...new Set((q.options || []).map(x => String(x).trim()).filter(Boolean))]; let kana = '';
-  if (T === '讀音') { if (!hasKanji(g)) return '讀音題的 target 沒有漢字'; const own = await rubyOf(m, sen, g); if (own ? toHira(a) !== own : !await readOK(g, a)) return own ? `「${g}」作者注音是「${own}」，不是「${a}」` : `字典沒有「${g}」讀「${a}」`; kana = toHira(a); if (own) m.fixed = true; }
+  const o = [...new Set((q.options || []).map(x => String(x).trim()).filter(Boolean))]; let kana = '', fixed = false;
+  if (T === '讀音') { if (!hasKanji(g)) return '讀音題的 target 沒有漢字'; const own = await rubyOf(m, sen, g); if (own ? toHira(a) !== own : !await readOK(g, a)) return own ? `「${g}」作者注音是「${own}」，不是「${a}」` : `字典沒有「${g}」讀「${a}」`; kana = toHira(a); if (own) fixed = true; }
   else { if (o.length !== 4) return '選項不是四個不同的'; if (!o.includes(a)) return '選項沒有答案'; if (T !== '同形異義' && a !== g) return '答案和原文不同'; }
   if (T === '改錯' && (!q.wrong || q.wrong === g || sen.includes(q.wrong))) return '改錯題沒有有效的錯誤寫法'; if (T === '活用' && !(await look(q.base)).length) return `字典沒有辭書形「${q.base}」`;
   let w = String(q.word || '').trim(), r = toHira(String(q.reading || '').trim()), zh = String(q.zh || ''), en = '', ko = ''; const card = m.word?.w === w ? m.word.id : '';
   if (w && !['助詞', '改錯', '活用'].includes(T)) { const L = await look(w, r), e = L.find(e => !r || e.r.some(x => toHira(x) === r)); if (!e) w = r = ''; else { r ||= e.r[0]; zh = (m.word?.w === w && m.word.zh) || zh || e.zh; en = e.s.slice(0, 2).map(x => x[1]).join('；'); ko = e.ko; } } else w = r = '';
-  return { t: T, k: q.k, s: sen, g, x: T === '改錯' ? q.wrong : '', b: T === '活用' ? q.base : '', o: T === '讀音' ? [] : shuffle(o), a: kana || a, alt: [], pt: q.point, why: q.why, traps: (q.traps || []).filter(x => o.includes(x.o) && x.o !== a), tip: q.tip, own: T === '讀音' && !!m.fixed, w, r, zh, en, ko, card, src: m.was ? null : where(m) };
+  return { t: T, k: q.k, s: sen, g, x: T === '改錯' ? q.wrong : '', b: T === '活用' ? q.base : '', o: T === '讀音' ? [] : shuffle(o), a: kana || a, alt: [], pt: q.point, why: q.why, traps: (q.traps || []).filter(x => o.includes(x.o) && x.o !== a), tip: q.tip, own: T === '讀音' && fixed, w, r, zh, en, ko, card, src: m.was ? null : where(m) };
 }
 /** 顯示給人（或審題老師）看的句子 */
 export const blank = q => q.t === '短文' ? q.wago ? q.s : `「${q.w}」（${q.zh}）　例：${q.s}` : q.t === '讀音' || q.t === '同形異義' ? q.s.replace(q.g, () => `【${q.g}】`) : q.t === '改錯' ? q.s.replace(q.g, () => `【${q.x}】`) : q.s.replace(q.g, () => `＿＿${q.b ? `（${q.b}）` : ''}`);

@@ -141,7 +141,7 @@ async function aid(id) {
 /** 畫面上的一份結果 → 給 ask-box.js 的一份 */
 function topic() {
   if (at.k === 'note') {
-    const n = store.notes[at.id], a = n?.aid, id = at.id, turns = n?.chat || []; return n && { key: 'photo-' + id, turns, draw, hint: '哪一句不明白，或者寫下你對上面問題的答案', save: chat => saveItem('notes', id, { ...store.notes[id], chat: chat.slice(-40) }),
+    const n = store.notes[at.id], a = n?.aid, id = at.id, turns = n?.chat || []; return n && { key: 'photo-' + id, turns, draw, hint: '哪一句不明白，或者寫下你對上面問題的答案', save: chat => store.notes[id] && saveItem('notes', id, { ...store.notes[id], chat: chat.slice(-40) }),
       ask: () => ({ task: 'photo-ask', effort: 'low', keep: false, role: ASK, y: store.prefs.year, own: n.text, about: `學生正在讀自己的書「${n.book || n.title}」的一段：\n${quote(src(n))}${a ? `\n你出過的問題：${a.qs.map((q, i) => `${i + 1}．${q.q}`).join('　')}` : ''}` }) };
   }
   const w = at.w; if (!w?.data?.result) return null; const d = w.data, r = d.result, id = w.id, turns = d.chat ||= [];

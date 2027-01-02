@@ -56,12 +56,25 @@ export function play(items, { id = 'x', from = 0, rate = 1, gap = 180, ahead = 4
   const loop = async () => {
     let shown = -1, miss = 0, duration = 0;
     for (let i = start(from); i < parts.length;) {
-      tell('loading', parts[i].line); let url; try { url = await get(i); miss = 0; } catch (e) {
-        if (run !== me) return; const alt = onMiss?.(parts[i], e);
-        if (alt?.then) { me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); } tell('playing'); await Promise.race([alt.catch(() => {}), new Promise(ok => { me.next = ok; })]); me.next = null; alt.cancel?.(); if (run !== me) return; miss = 0; if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; } else i++; continue; }
-        if (parts.length < 2 || ++miss > 2 || !SKIP.includes(e?.code)) throw e; i++; continue; } for (let k = 1; k <= ahead; k++) get(i + k);
+      tell('loading', parts[i].line); let url;
+      const fallback = async e => {
+        if (run !== me) return true; const alt = onMiss?.(parts[i], e);
+        if (alt?.then) { me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); } tell('playing'); await Promise.race([alt.catch(() => {}), new Promise(ok => { me.next = ok; })]); me.next = null; alt.cancel?.(); if (run !== me) return true; miss = 0; if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; } else i++; return true; }
+        if (parts.length < 2 || ++miss > 2 || !SKIP.includes(e?.code)) throw e; i++; return true;
+      };
+      try { url = await get(i); miss = 0; } catch (e) { if (await fallback(e)) continue; }
+      for (let k = 1; k <= ahead; k++) get(i + k);
       if (run !== me) return; if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; continue; } me.line = parts[i].line; if (shown !== me.line) { shown = me.line; onLine?.({ line: shown }); }
-      await one(url, parts[i].rate); if (run !== me) return;
+      try { await one(url, parts[i].rate); } catch (e) {
+        if (run !== me) return;
+        // 舊的 blob URL 可能因快取滿了被回收，清掉重取一次
+        if (e?.code === 'bad_media' && !parts[i].wait) {
+          src[i] = null;
+          try { url = await get(i); if (run !== me) return; await one(url, parts[i].rate); }
+          catch (e2) { if (await fallback(e2)) continue; }
+        } else if (await fallback(e)) continue;
+      }
+      if (run !== me) return;
       if (me.jump >= 0) { duration = 0; i = start(me.jump); me.jump = -1; el.pause(); continue; }
       // 長句或角色對白可由幾個片段組成。整句播完才留跟讀時間，重用靜音，毋須再合成。
       const same = parts[i + 1]?.line === parts[i].line;

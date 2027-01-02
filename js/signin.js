@@ -28,7 +28,7 @@ async function start() {
   loadLocal();
   page(html`<p class="dim" style="margin-top:10px">${confirm ? '這項操作比較重要，請用擁有者的 Google 帳戶再確認一次。之後五分鐘內不用再確認。' : 'AI 老師和跨裝置同步只給這個網站的擁有者使用。訪客不用登入，課文、字典、測驗全部照常。'}</p>
     ${confirm ? '' : yours(strays())}<button class="wide google" id="go" disabled><img src="img/google.svg" alt="" width="20" height="20"><span>${confirm ? '用 Google 帳戶確認' : '用 Google 帳戶登入'}</span></button><p id="msg" class="note" role="status" style="margin-top:10px">正在準備 Google 登入</p>
-    <details><summary>按了沒有反應？</summary><ul class="tips"><li>先看看有沒有被瀏覽器擋住的彈出視窗，或者被蓋在後面的 Google 視窗。</li><li>在 LINE、Instagram 等 app 內打開的畫面，Google 不准登入。請用 Safari 或 Chrome 打開。</li>${s.passkey ? html`<li>也可以<a href="index.html#login-passkey">用以前的 passkey 和密碼</a>。</li>` : ''}</ul></details>
+    <details><summary>按了沒有反應？</summary><ul class="tips"><li>先看看有沒有被瀏覽器擋住的彈出視窗，或者被蓋在後面的 Google 視窗。</li><li>在 LINE、Instagram 等 app 內打開的畫面，Google 不准登入。請用 Safari 或 Chrome 打開。</li>${s.passkey && !confirm ? html`<li>也可以<a href="index.html#login-passkey">用以前的 passkey 和密碼</a>。</li>` : ''}</ul></details>
     <p class="note" style="margin-top:14px"><a href="${confirm ? back : 'index.html'}">${confirm ? '取消' : '不登入，回到教室'}</a></p>`);
   let pick; try { pick = await (await import('./firebase-auth.js')).openGoogle(s.google); } catch (e) { return failed(e); }
   const b = $('#go'); let choose = false, turn = 0; b.disabled = false; note('');
@@ -40,7 +40,11 @@ async function start() {
       const mine = $('#mine')?.checked ?? true;
       if (confirm) await googleReauth(token); else await googleLogin(token, () => mine || forget());
       note(confirm ? '已確認' : '已登入'); location.replace(back);
-    } catch (e) { if (t !== turn) return; b.disabled = false; choose = e?.code === 'not_owner'; note(say(e), true); }
+    } catch (e) {
+      if (t !== turn) return;
+      if (confirm && e?.code === 'login_required') { location.replace('signin.html'); return; }
+      b.disabled = false; choose = e?.code === 'not_owner'; note(say(e), true);
+    }
   };
 }
 start().catch(failed);

@@ -46,11 +46,11 @@ async function judge(v) {
 }
 /** 短文：交給老師看，看完才算作答；失敗的話寫好的字仍在欄內 */
 async function judgeText(v) {
-  const q = cur(), n = i, me = D; if (!q || ans() || reading) return; const ac = new AbortController(); reading = { n, D: me, ac }; sorry = ''; input = v; redraw(); const here = () => D === me && i === n;
+  const q = cur(), n = i, me = D; if (!q || ans() || reading?.D === me && reading.n === n) return; reading?.ac.abort(); const ac = new AbortController(); reading = { n, D: me, ac }; sorry = ''; input = v; redraw(); const here = () => D === me && i === n;
   try {
-    const fb = await readSentence(q, v, { signal: ac.signal, onStep: x => { const e = here() && $('#dr-read'), t = doing(x); if (e && t) e.textContent = t; } }), ok = fb.mark !== '△'; me.a[n] = { v, ok, fb, t: Date.now() }; if (here()) input = ''; reading = null; if (here()) { redraw(); announce(`老師給了 ${fb.mark}`); $('#dr-res')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    const fb = await readSentence(q, v, { signal: ac.signal, onStep: x => { const e = here() && $('#dr-read'), t = doing(x); if (e && t) e.textContent = t; } }), ok = fb.mark !== '△'; me.a[n] = { v, ok, fb, t: Date.now() }; if (here()) input = ''; if (reading?.ac === ac) reading = null; if (here()) { redraw(); announce(`老師給了 ${fb.mark}`); $('#dr-res')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     if (ok) await rebox(q, true); else { const t = await remember(q); if (t) me.a[n].kept = t; } if (D === me) await save(); if (here()) redraw();
-  } catch (e) { reading = null; if (here()) { sorry = oops(e); redraw(); } }
+  } catch (e) { if (reading?.ac === ac) reading = null; if (here()) { sorry = oops(e); redraw(); } }
 }
 /** 寫回病歷：每題錯處一條；全對的類別合成一條進步 */
 function report() {
@@ -134,4 +134,4 @@ const page = {
 };
 export default page;
 addEventListener('pagehide', () => { if (view === 'ask' && D && !D.done) report(); });
-addEventListener('keydown', e => { if (view !== 'ask' || !D || !location.hash.startsWith('#drill') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || $('#sheet')?.open) return; const q = cur(), a = ans(); if (!a && '1234'.includes(e.key) && q.o[+e.key - 1]) judge(q.o[+e.key - 1]); else if (a && e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') page.acts.next(); });
+addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey || view !== 'ask' || !D || !location.hash.startsWith('#drill') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || $('#sheet')?.open) return; const q = cur(), a = ans(); if (!a && '1234'.includes(e.key) && q.o[+e.key - 1]) judge(q.o[+e.key - 1]); else if (a && e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') page.acts.next(); });

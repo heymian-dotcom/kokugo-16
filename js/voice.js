@@ -51,7 +51,7 @@ const ENGINE = {
     const step = T.all ? lines.length : 10;
     for (let i = me.line; i < lines.length; i += step) { // 一次交十句，長課文也能一直讀下去
       if (cur !== me) throw { code: 'stopped' }; me.base = i;
-      await T.speak(lines.slice(i, i + step).map(text => ({ text: text.slice(0, 1900), language: 'ja', rate, gapBeforeMs: 180 })), { title: me.title });
+      await T.speak(lines.slice(i, i + step).map(text => ({ text: text.slice(0, 1900), language: 'ja', rate, gapBeforeMs: 180 })), { title: me.title, echo: me.echo });
     }
   },
   async system(lines, me, rate) {
@@ -66,6 +66,7 @@ const ENGINE = {
           me.cancelWait = () => { clearTimeout(t); ok(); };
         });
         me.cancelWait = null;
+        if (cur !== me) throw { code: 'stopped' };
       }
     }
   },
