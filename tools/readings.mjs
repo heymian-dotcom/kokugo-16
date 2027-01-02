@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { annotate, bare } from '../js/furi.js';
 import { plainOf, toHira } from '../js/jp.js';
 
+const bareKey = k => k.replace(/\(\?.*?\)/g, '');
 const file = name => new URL('../' + name, import.meta.url);
 globalThis.fetch = async name => new Response(await readFile(file(name)));
 const catalog = JSON.parse(await readFile(file('raw/reading/catalog.json')));
@@ -19,19 +20,23 @@ function ownWords(W, used, notes) {
 for (const { id } of catalog) {
   const lines = (await readFile(file('raw/reading/' + id + '.txt'), 'utf8')).trimEnd().split('\n');
   const src = lines.map(s => s.replace(/^## /, ''));
-  const words = fixes[id] || {};
-  const pattern = new RegExp('\\{[^}]+\\}|' + Object.keys(words).sort((a,b) => b.length - a.length).join('|'), 'g');
+  // 鍵是要注音的字；同一個字有兩讀時用正則的前後條件分開，例如「表(?=の)」只管「表の…」
+  const words = Object.entries(fixes[id] || {}).sort(([a], [b]) => bareKey(b).length - bareKey(a).length).map(([k, r]) => [new RegExp(k, 'y'), r, k]);
+  const pattern = new RegExp('\\{[^}]+\\}|' + words.map(w => w[2]).join('|'), 'g'), hit = new Map();
   // 人名若跨詞，先按一個詞分，再把編輯加的注音標成分號，讓「原文注音」仍只顯示底本的注音。
   const added = new Set();
   const text = src.join('\n'), used = new Set(), notes = new Map();
   const d = await annotate(fixes[id] ? text.replace(pattern, (s,i) => {
-    if (!words[s]) return s;
-    added.add(bare(text.slice(0,i)).length);
-    return `{${s}:${words[s]}}`;
+    if (s[0] === '{') return s;
+    const w = words.find(w => { w[0].lastIndex = i; return w[0].exec(text)?.[0] === s; });
+    if (!w) return s;
+    added.add(bare(text.slice(0,i)).length); hit.set(w[2], s);
+    return `{${s}:${w[1]}}`;
   }) : text, undefined, kana[id] && ownWords(kana[id], used, notes));
   assert.deepEqual(Object.keys(kana[id] || {}).filter(k => !used.has(k)), [], id + ' words.json');
   for (const w of Object.values(d.v)) { const x = notes.get(w[0] + '|' + w[1]); if (x) [w[3], w[4]] = x; }
-  if (fixes[id]) d.fix = Object.entries(words).map(([w, r]) => w + '|' + toHira(r)); // 朗讀一定照讀，見 js/yomi.js
+  // 朗讀一定照讀，見 js/yomi.js。底本已經注了音的詞不會再加注，但朗讀仍然要知道
+  if (fixes[id]) d.fix = [...new Set(Object.entries(fixes[id]).map(([k, r]) => { const w = hit.get(k) || k; assert(!w.includes('('), id + ' readings.json 用不著：' + k); return w + '|' + toHira(r); }))];
   let offset = 0;
   for (const [i, p] of d.p.entries()) {
     if (lines[i].startsWith('## ')) p[0] = 'h';

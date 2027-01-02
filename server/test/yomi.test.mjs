@@ -6,6 +6,7 @@ const ROOT = new URL('../../', import.meta.url), nothing = () => {};
 globalThis.fetch = async f => { const b = await readFile(new URL(f, ROOT)).catch(() => null); return b ? { ok: true, json: async () => JSON.parse(b) } : { ok: false, status: 404 }; };
 Object.assign(globalThis, { document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: nothing }, addEventListener: nothing, localStorage: { getItem: () => null, setItem: nothing } });
 const Y = await import(new URL('js/yomi.js', ROOT)), early = Y.made('学校', 'がっこう'); await Y.yomiReady(); // early：漢字表多數未載入，當時的答案不可以一直留着
+const { toHira } = await import(new URL('js/jp.js', ROOT));
 const book = JSON.parse(await readFile(new URL('data/index.json', ROOT))), docs = async id => Promise.all(book.texts.find(t => t.id === id).parts.map(async (_, i) => JSON.parse(await readFile(new URL(`data/texts/${id}-${i}.json`, ROOT)))));
 const say = async (id, part = 0) => { const D = await docs(id); return Object.fromEntries(Y.linesOf(D[part], { hint: Y.ownOf(D) }).map(l => [l.n, l.say])); };
 const kanji = s => (s.match(/[一-龯々]/g) || []).length;
@@ -16,8 +17,8 @@ test('人名、難讀字、作者注音換成假名，其餘留漢字', async ()
 test('編輯核對過的讀音一定讀得出；漢字表載入前問過的字之後再判斷', async () => {
   assert.equal(typeof early, 'boolean'); assert.equal(Y.made('学校', 'がっこう'), true);
   const F = JSON.parse(await readFile(new URL('raw/reading/readings.json', ROOT))); let n = 0;
-  for (const [id, W] of Object.entries(F)) { const D = await docs(id), L = Y.linesOf(D[0], { hint: Y.ownOf(D) }); for (const [w, r] of Object.entries(W)) { const hit = L.filter(l => l.plain.includes(w)); if (hit.length) n++; for (const l of hit) assert.ok(l.kana.includes(r) && !l.say.includes(w), `${id} ${w}〔${r}〕　→　${l.say}`); } }
-  assert.ok(n > 30);
+  for (const [id, W] of Object.entries(F)) { const D = await docs(id), L = Y.linesOf(D[0], { hint: Y.ownOf(D) }); for (const [w, r] of Object.entries(W)) { const re = new RegExp(w), hit = L.filter(l => re.test(l.plain)); if (hit.length) n++; /* 有前後條件的鍵，同一句可能還有另一讀 */ for (const l of hit) assert.ok(l.kana.includes(toHira(r)) && (w.includes('(') || !l.say.includes(w)), `${id} ${w}〔${r}〕　→　${l.say}`); } }
+  assert.ok(n > 90);
 });
 test('低學年全假名的課文：點查的是課文裏的詞，不是同音的動詞', async () => {
   const at = async id => Object.values((await docs(id))[0].v).map(v => v[0] + '|' + v[1]), k = await at('read-e1-kabu');
