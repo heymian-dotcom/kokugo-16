@@ -18,7 +18,7 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
   const up = createUpstream(cfg), budget = createBudget({ store, cfg, now }), auth = createAuth({ cfg, store, now });
   const say = o => log({ t: new Date(now()).toISOString(), ...o });
   const live = createLive({ up, budget, store, now, log: say }), files = mediaRoutes(media), data = dataRoutes(store);
-  const speak = createSpeak({ up, budget, media, store, log: say }), image = createImages({ up, budget, media, now });
+  const speak = createSpeak({ up, budget, media, store, now, log: say }), image = createImages({ up, budget, media, now });
   const hit = limiter(now), busy = new Set(); let models = { until: 0, ids: null };
   const usage = () => budget.view();
   const lobby = []; // 未登入而內容未收齊的請求
@@ -72,10 +72,12 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Vary', 'Origin');
     const job = { abort, req }; busy.add(job);
     try {
-      if (!url) fail('bad_request', 'malformed path'); const r = find(req.method, url.pathname), origin = req.headers.origin; name = r.name;
+      if (!url) fail('bad_request', 'malformed path');
+      const origin = req.headers.origin;
       if (origin === cfg.origin) res.setHeader('Access-Control-Allow-Origin', cfg.origin);
       // 瀏覽器跨網域一定會送 Origin。沒有 Origin 的只准查狀態，給部署程式檢查用
-      else if (origin !== undefined || name !== '/v1/status') fail('forbidden', 'this origin is not allowed');
+      else if (origin !== undefined || url.pathname !== '/v1/status') fail('forbidden', 'this origin is not allowed');
+      const r = find(req.method, url.pathname); name = r.name;
       if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type'); res.setHeader('Access-Control-Max-Age', '7200'); res.writeHead(204); res.end(); return; }
       if (!r.h) fail('not_found', r.known ? 'method not supported here' : 'no such endpoint');
       const ip = clientIp(req, cfg.proxied), key = `${req.method} ${name}`, public_ = Object.hasOwn(open, key);
@@ -83,7 +85,8 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
       if (public_) { const st = name === '/v1/status', n = cfg.loose ? 100 : 1; hit((st ? 's ' : 'a ') + ip, (st ? 120 : 40) * n, st ? MIN : 10 * MIN); }
       const c = { req, res, url, params: r.params, note, signal: abort.signal, json: public_ ? () => small(req) : (max = 64 * 1024) => readJson(req, max), raw: max => readBody(req, max) };
       if (!public_) {
-        // 先核對登入才讀 body，陌生人不能叫後端收幾十 MB
+        // 先擋已超限的失敗 IP 再讀資料庫，避免過期 token 反覆刷 Firestore；先核對登入才讀 body
+        hit.check('t ' + ip, 60);
         try { c.me = await auth.session(req.headers.authorization); } catch (e) { if (e.code === 'login_required') hit('t ' + ip, 60, MIN); throw e; }
         await live.sweep();
       }
@@ -93,7 +96,7 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
       else {
         const f = e instanceof Fail ? e : new Fail('internal', 'internal error'); note.err = f.code; if (f.extra.upstream) note.up = f.extra.upstream; if (f.extra.param) note.param = f.extra.param;
         // 訊息可能夾帶內容，所以只記錯誤種類和程式位置
-        if (f !== e) say({ kind: 'crash', name: String(e?.name).slice(0, 40), code: String(e?.code ?? '').slice(0, 40), at: String(e?.stack ?? '').split('\n').filter(l => /^\s+at /.test(l)).slice(0, 4).map(l => l.trim().replace(/\(?(file:\/\/)?\/\S*\/(?=[^/]+$)/, '')) });
+        if (f !== e) say({ kind: 'crash', severity: 'ERROR', name: String(e?.name).slice(0, 40), code: String(e?.code ?? '').slice(0, 40), at: String(e?.stack ?? '').split('\n').filter(l => /^\s+at /.test(l)).slice(0, 4).map(l => l.trim().replace(/\(?(file:\/\/)?\/\S*\/(?=[^/]+$)/, '')) });
         if (!res.headersSent) { if (f.extra.retry) res.setHeader('Retry-After', String(f.extra.retry)); await sendJson(req, res, f.status, f.body()).catch(() => res.destroy()); } else if (!res.writableEnded) res.destroy();
       }
     } finally {

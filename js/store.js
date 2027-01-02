@@ -10,7 +10,7 @@ import { textsOf } from './live.js';
 
 const KEY = 'kokugo16.v1';
 export const DEFAULTS = {
-  name: '', sex: '', year: 'e1', furi: 'all', vert: true, size: 1, words: true, zh: 'hk', voice: 'auto', rate: 0.9, newKanji: 5, newWords: 8, cap: 80, keep: 0.9, seen: 0, decks: {}, u: 0, wipeAt: 0,
+  name: '', sex: '', year: 'e1', furi: 'all', vert: true, size: 1, paper: 'system', face: 'auto', leading: 'normal', margin: 'normal', words: true, zh: 'hk', voice: 'auto', rate: 0.9, newKanji: 5, newWords: 8, cap: 80, keep: 0.9, seen: 0, decks: {}, u: 0, wipeAt: 0,
 };
 // 鍵名來自備份檔和雲端，所以用沒有原型的物件：名叫 __proto__ 也只是普通鍵，寫不到 Object.prototype
 const blank = () => Object.create(null), four = () => ({ own: blank(), notes: blank(), prog: blank(), exam: blank() });
@@ -76,7 +76,7 @@ export function loadLocal() {
   try { store.dev = v && sessionStorage.getItem('k16-dev') || store.dev; sessionStorage.setItem('k16-dev', store.dev); } catch { /* 用臨時的 */ }
   loaded = true;
 }
-addEventListener('storage', e => { if (e.key !== KEY || !loaded || !e.newValue) return; const v = read(KEY); if (cleared(v)) { emit('data'); emit('prefs'); } if (v && (v.who || '') === store.who && absorb(v)) emit('data'); });
+addEventListener('storage', e => { if (e.key !== KEY || !loaded || !e.newValue) return; const v = read(KEY); if (cleared(v)) { emit('data'); emit('prefs'); } if (v && (v.who || '') === store.who) { const pu = store.prefs.u; if (absorb(v)) { emit('data'); if (store.prefs.u !== pu) emit('prefs'); } } });
 const reset = () => { Object.assign(store, empty(), { dev: uid() }); takePrefs.at = 0; early = {}; for (const s of [dirty, ours, acked]) s.clear(); };
 /** 另一個分頁清走了本機記錄：這一頁記憶體裏的一份也不可以留，更不可以寫回去 */
 function cleared(v) { if ((v?.cut || 0) <= store.cut) return false; reset(); store.who = ''; store.cut = v.cut; return true; }

@@ -39,7 +39,7 @@ const loginView = {
   render() {
     if (!cloud.allowed) return page('擁有者登入', elsewhere);
     if (cloud.in) return page('已經登入', html`<div class="row" style="margin-top:14px"><a class="btn pri" href="#room">回到教室</a><a class="btn" href="#security">登入與安全</a></div>`);
-    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請重新執行部署程式，它會設定好 Google 登入。</p><p><a href="guide.html#s3">看教程這一步</a></p>`);
+    if (state === 'closed') return page('擁有者登入', html`<p style="margin-top:12px">後端已經運作，但未有擁有者。請重新執行部署程式，它會設定好 Google 登入。</p><p><a href="guide.html#s2">看教程這一步</a></p>`);
     if (state === 'down') return page('擁有者登入', html`<p class="red" role="status" style="margin-top:12px">${err}</p><button class="pri" data-act="retry">再試一次</button>`);
     if (!state) return page('擁有者登入', html`<p class="think" style="margin-top:14px">正在連接後端</p>`);
     return page('擁有者登入', html`<p class="dim" style="margin-top:10px">AI 老師和跨裝置同步只給這個網站的擁有者使用。訪客不用登入，課文、字典、測驗全部照常。</p>

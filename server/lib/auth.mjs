@@ -93,7 +93,8 @@ export function createAuth({ cfg, store, now }) {
       const s = await t.get(KEY); if (!s) return null;
       if (!ok) { event(s, g.until ? 'locked' : 'bad_password', dev); t.set(KEY, s); return null; }
       const k = s.keys.find(x => x.id === key.id && x.pub === key.pub); if (!k || s.pw.hash !== g.pw.hash) return null; // 核對期間被重新設定了
-      s.fails = 0; s.lockUntil = 0; k.used = now(); k.counter = v.authenticationInfo.newCounter;
+      const nc = v.authenticationInfo.newCounter; if (nc > 0 && k.counter > 0 && nc <= k.counter) return null;
+      s.fails = 0; s.lockUntil = 0; k.used = now(); if (nc > k.counter) k.counter = nc;
       const r = done(s, dev, k); t.set(KEY, s); return r;
     });
     if (!out) g.until && !ok ? locked(g.until) : denied();
@@ -154,8 +155,8 @@ export function createAuth({ cfg, store, now }) {
     loginOptions: () => requestOptions('login'),
     loginFinish: b => prove(b, 'login', '', (s, dev, k) => { event(s, 'login', dev); return { token: openSession(s, dev, k.id) }; }),
     // challenge 綁定在這個登入上，別處要來的不能用
-    reauthOptions: me => requestOptions('reauth', me.hash),
-    reauthFinish: (me, b) => prove({ device: me.device, ...b }, 'reauth', me.hash, (s, dev) => { const x = s.sessions[me.hash]; if (!x) return null; x.fresh = now(); event(s, 'reauth', dev || x.device); return { ok: true }; }),
+    async reauthOptions(me) { if (!(await keyIds()).size) fail('conflict', 'passkey login is not in use'); return requestOptions('reauth', me.hash); },
+    reauthFinish: (me, b) => prove({ ...b, device: me.device }, 'reauth', me.hash, (s, dev) => { const x = s.sessions[me.hash]; if (!x) return null; x.fresh = now(); event(s, 'reauth', dev || x.device); return { ok: true }; }),
     async logout(me, all) {
       if (all) needFresh(me);
       await edit(me, s => { event(s, all ? 'logout_all' : 'logout', me.device); if (all) s.sessions = {}; else delete s.sessions[me.hash]; }); return { ok: true };
@@ -164,7 +165,7 @@ export function createAuth({ cfg, store, now }) {
       const s = await load(); if (!s) fail('login_required', 'please log in');
       return {
         passkeys: s.keys.map(({ id, name, created, used }) => ({ id, name, created, used })),
-        sessions: Object.entries(s.sessions).filter(([, x]) => !dead(x)).map(([h, x]) => ({ id: x.id, device: x.device, created: x.created, seen: x.seen, current: h === me.hash })).sort((a, b) => b.seen - a.seen),
+        sessions: Object.entries(s.sessions).filter(([, x]) => !dead(x) && (!viaGoogle(x) || x.key === GOOGLE)).map(([h, x]) => ({ id: x.id, device: x.device, created: x.created, seen: x.seen, current: h === me.hash })).sort((a, b) => b.seen - a.seen),
         events: s.events, google: cfg.google?.email ?? null,
       };
     },

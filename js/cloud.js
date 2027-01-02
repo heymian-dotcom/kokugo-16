@@ -51,7 +51,7 @@ export async function api(path, { method, body, raw, signal, type, keepalive, wa
     const v = (await r.json().catch(() => null))?.error || {};
     const code = v.code || { 401: 'login_required', 403: 'forbidden', 404: 'not_found', 413: 'too_large', 429: 'rate_limited', 503: 'upstream_busy' }[r.status] || (r.status >= 500 ? 'upstream_error' : 'bad_request');
     if (code === 'login_required' && t && t === token) { cloud.expired = true; turn(''); }
-    throw new CloudError(code, { message: v.message, status: r.status, retry: v.retry, model: v.model, param: v.param, id: v.id, upstream: v.upstream });
+    throw new CloudError(code, { message: v.message, status: r.status, retry: v.retry, model: v.model, param: v.param, id: v.id, upstream: v.upstream, by: v.by });
   } catch (e) { return lost(e); } finally { clearTimeout(timer); if (!open) signal?.removeEventListener('abort', stop); }
 }
 

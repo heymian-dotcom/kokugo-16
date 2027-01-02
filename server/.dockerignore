@@ -1,5 +1,6 @@
 # 只放後端執行時需要的檔案
 *
+!Dockerfile
 !package.json
 !package-lock.json
 !main.mjs

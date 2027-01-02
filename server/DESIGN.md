@@ -95,7 +95,7 @@
 每月上限預設 US$200，到了就回 `budget`。費用按 `usage` 和價目表估算，未知模型按最貴一種計。金額是估算，實際以 OpenAI 帳單為準。
 日誌只記：時間、路徑、狀態碼、耗時、任務標籤、模型、token 數、費用。不記內容、token、IP 全址。
 
-環境變數：`OPENAI_API_KEY`、`SERVER_SECRET`、`ORIGIN`、`RP_ID`、`SETUP_HASH`、`SETUP_UNTIL`、`STORE`（`firestore`｜`file:<目錄>`）、`FIRESTORE_DB`、`BUCKET`、`OPENAI_BASE`（測試用，預設 `https://api.openai.com`；只有 `STORE=file:` 時才接受其他值）、`PORT`、`LIMIT_USD`、`LIMIT_AT`。
+環境變數：`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`（可選）、`SERVER_SECRET`、`ORIGIN`、`RP_ID`、`OWNER_EMAIL`、`FIREBASE_PROJECT`、`FIREBASE_KEY`、`FIREBASE_DOMAIN`、`SETUP_HASH`、`SETUP_UNTIL`、`STORE`（`firestore`｜`file:<目錄>`）、`FIRESTORE_DB`、`BUCKET`、`OPENAI_BASE`、`ANTHROPIC_BASE`、`GOOGLE_CERTS`（後三者僅限測試用，只有 `STORE=file:` 時才接受非預設值）、`PORT`、`LIMIT_USD`、`LIMIT_AT`。
 
 部署的約定（`server/setup.py`）
 - Cloud Run 服務 `kokugo-ai`，`asia-northeast1`，專案編號 `280226917634`，所以網址是 `https://kokugo-ai-280226917634.asia-northeast1.run.app`（寫死在 `js/cloud-config.js`）。由 `server/Dockerfile` 建置，聽 `PORT`。

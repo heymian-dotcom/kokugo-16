@@ -13,7 +13,7 @@ export const tidyRuby = s => String(s ?? '').replace(/[｛{]([^{}｛｝:：;；\
 /** 詞的注音只標在漢字上：食べる＋たべる → {食;た}べる */
 const auto = (s, r) => { if (!r || !hasKanji(s)) return s; const [x, b, y, z] = split(s, r); return x + (y ? `{${b};${y}}` : b) + z; };
 /** 活用形的讀音 → 辭書形的讀音：拭え（ぬぐえ）→ ぬぐえる */
-const baseR = ({ s, r, b }) => { if (!r) return hasKanji(b) ? '' : toHira(b); if (s === b) return r; let i = 0; while (i < s.length && s[i] === b[i]) i++; return hasKanji(s.slice(i) + b.slice(i)) ? '' : r.slice(0, r.length - (s.length - i)) + b.slice(i); };
+const baseR = ({ s, r, b }) => { if (!r) return hasKanji(b) ? '' : toHira(b); if (s === b) return r; let i = 0; while (i < s.length && s[i] === b[i]) i++; return hasKanji(s.slice(i) + b.slice(i)) ? '' : r.slice(0, Math.max(0, r.length - (s.length - i))) + b.slice(i); };
 /** 一行 → {s: 去掉注音的字, at: [[起, 止, 讀音]]} */
 function open(line) { let s = '', i = 0; const at = []; for (const m of line.matchAll(RUBY)) { s += line.slice(i, m.index); at.push([s.length, s.length + m[1].length, m[2]]); s += m[1]; i = m.index + m[0].length; } return { s: s + line.slice(i), at }; }
 
@@ -28,7 +28,9 @@ export async function annotate(text, onStep, own) {
       while (k + 1 < toks.length && own().some(x => x[1] > b)) { const u = toks[++k]; t = { s: t.s + u.s, r: t.r && u.r ? t.r + u.r : '', b: t.s + u.b, p: t.p }; b += u.s.length; } // 原書的注音橫跨兩個詞：合成一個詞
       const mine = own(), face = s.slice(a, b); i = b; if (!/[ぁ-ヿ一-龯㐀-䶿豈-﫿々]/.test(t.s) || 'psx'.includes(t.p) && !hasKanji(t.s) && !mine.length) { out.push(face); continue; }
       let shown = ''; if (mine.length) { let j = a; for (const [x, y, r] of mine) { shown += s.slice(j, x) + `{${s.slice(x, y)}:${r}}`; j = y; } shown += s.slice(j, b); } else shown = auto(face, t.r);
-      const rd = t.own ? t.r : baseR(t), key = t.b + '|' + rd; if (!ids.has(key)) { ids.set(key, ++n); v[n] = [t.b, rd, '', '', '', '', -1]; } out.push([shown, ids.get(key)]);
+      const nxt = toks[k + 1]?.s || '', nxt2 = toks[k + 2]?.s || '';
+      const nounLike = !t.own && !hasKanji(face) && t.p === 'v' && t.b !== face && (/^(?:が|の|を|へ|から|まで|より|や)$/.test(nxt) || /^(?:は|も)$/.test(nxt) && !/^[しせす]/.test(nxt2));
+      const base = nounLike ? face : t.b, rd = t.own ? t.r : nounLike ? toHira(face) : baseR(t), key = base + '|' + rd; if (!ids.has(key)) { ids.set(key, ++n); v[n] = [base, rd, '', '', '', '', -1]; } out.push([shown, ids.get(key)]);
     }
     p.push(['', 0, out]);
   }

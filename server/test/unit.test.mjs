@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { createBudget } from '../lib/budget.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { clientIp } from '../lib/http.mjs';
+import { clientIp, limiter } from '../lib/http.mjs';
 import { compare } from '../lib/heard.mjs';
 import { cloudMedia, mediaId, sniff } from '../lib/media.mjs';
 import { textCost, voiceCost } from '../lib/prices.mjs';
+import { cleanRespond } from '../lib/respond.mjs';
 import { fileStore } from '../lib/store.mjs';
 import { day } from '../lib/util.mjs';
 
@@ -25,14 +26,18 @@ describe('逐字稿比對', () => {
 });
 
 describe('價目', () => {
-  test('快取、長輸入、fast、網上搜尋', () => {
+  test('快取、長輸入、fast、網上搜尋與 service_tier 防護', () => {
     const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`); near(textCost('gpt-6.2-sol', { usage: { input_tokens: 12000, input_tokens_details: { cached_tokens: 4000, cache_write_tokens: 7000, cache_write_tokens_details: { ttl_30m_tokens: 3000, ttl_12h_tokens: 4000 } }, output_tokens: 1186 }, service_tier: 'default' }), (1000 * 2 + 4000 * 0.1 + 3000 * 2.5 + 4000 * 5 + 1186 * 10) / 1e6);
     near(textCost('gpt-6.3-astra', { usage: { input_tokens: 300000, output_tokens: 1000 }, service_tier: 'priority', tool_usage: { web_search: { num_requests: 3 } } }), (300000 * 16 + 1000 * 60) / 1e6 * 2 + 0.03); near(textCost('gpt-9', { usage: { input_tokens: 1000, output_tokens: 1000 }, service_tier: 'default' }), 0.048); assert.equal(textCost('gpt-6.2-sol', { usage: null }), null);
+    near(textCost('gpt-6.2-sol', { usage: { input_tokens: 1000, output_tokens: 1000 } }), 0.012);
+    near(textCost('gpt-6.2-sol', { usage: { input_tokens: 1000, output_tokens: 1000 }, service_tier: 'toString' }), 0.024);
+    assert.throws(() => cleanRespond({ model: 'gpt-6.2-sol', input: 'hi', service_tier: 'toString' }), { code: 'bad_request' });
     near(voiceCost('gpt-realtime-2.1', { input_tokens: 132, output_tokens: 121, input_token_details: { text_tokens: 119, audio_tokens: 13, cached_tokens: 64 }, output_token_details: { text_tokens: 30, audio_tokens: 91 } }), (55 * 4 + 64 * 0.4 + 13 * 32 + 30 * 24 + 91 * 64) / 1e6); near(voiceCost('gpt-audio-1.5', { prompt_tokens: 100, completion_tokens: 300, completion_tokens_details: { audio_tokens: 200 } }), (250 + 1000 + 12800) / 1e6);
   });
-  test('月份按東京時間，跨月時預留由舊月份放開', async () => {
+  test('月份按東京時間，跨月時預留由舊月份放開，重試入帳不重複', async () => {
     assert.equal(day(Date.parse('2026-11-30T14:59:59Z')), '2026-11-30'); assert.equal(day(Date.parse('2026-11-30T15:00:00Z')), '2026-12-01'); const dir = await mkdtemp(join(tmpdir(), 'kokugo-unit-')), store = await fileStore(dir, { twice: true }); let t = Date.parse('2026-11-30T14:59:00Z'); const b = createBudget({ store, cfg: { limitUsd: 1, limitAt: 0 }, now: () => t });
-    const h = await b.reserve(0.6); await assert.rejects(b.reserve(0.6), { code: 'budget' }); t += 120000; await b.settle(h, { usd: 0.2, task: 'constructor', model: 'm' }); assert.deepEqual((await store.get('usage/2026-11')).holds, {}); const v = await b.view(); assert.equal(v.month, '2026-12'); assert.equal(v.usd, 0.2); assert.equal(v.tasks.constructor, 0.2); assert.deepEqual(v.days, { '2026-12-01': 0.2 });
+    const h = await b.reserve(0.6); await assert.rejects(b.reserve(0.6), { code: 'budget' }); t += 120000; await b.settle(h, { usd: 0.2, task: 'constructor', model: 'm' }); await b.settle(h, { usd: 0.2, task: 'constructor', model: 'm' }); assert.deepEqual((await store.get('usage/2026-11')).holds, {}); const v = await b.view(); assert.equal(v.month, '2026-12'); assert.equal(v.usd, 0.2); assert.equal(v.tasks.constructor, 0.2); assert.deepEqual(v.days, { '2026-12-01': 0.2 });
+    await assert.rejects(b.reserve(NaN), { code: 'internal' });
     await b.reserve(0.7, 1000); await assert.rejects(b.reserve(0.7), { code: 'budget' }); t += 2000; await b.reserve(0.7); await rm(dir, { recursive: true }); // 過期的預留自動作廢
   });
 });
@@ -42,7 +47,14 @@ describe('設定', () => {
   test('正式環境不可改上游網址；缺項目或不安全的設定不啟動', () => {
     assert.equal(loadConfig(ok).openai, 'https://api.openai.com'); for (const e of [{ OPENAI_BASE: 'https://evil.example' }, { SERVER_SECRET: 'short' }, { SERVER_SECRET: '' }, { ORIGIN: 'http://a.github.io' }, { ORIGIN: 'https://a.github.io/x' }, { RP_ID: 'b.github.io' }, { STORE: 'memory' }, { SETUP_HASH: 'zz' }]) assert.throws(() => loadConfig({ ...ok, ...e }), JSON.stringify(e)); assert.equal(loadConfig({ ...ok, STORE: 'file:/tmp/x', OPENAI_BASE: 'http://127.0.0.1:1/' }).openai, 'http://127.0.0.1:1');
   });
-  test('只相信 Google 加上的最後一個 IP', () => { const q = (h, a = '10.0.0.1') => ({ headers: h ? { 'x-forwarded-for': h } : {}, socket: { remoteAddress: a } }); assert.equal(clientIp(q('6.6.6.6, 1.2.3.4'), true), '1.2.3.4'); assert.equal(clientIp(q('6.6.6.6'), false), '10.0.0.1'); assert.equal(clientIp(q('', '::ffff:9.9.9.9'), true), '9.9.9.9'); assert.equal(clientIp(q('2001:db8:1:2:3:4:5:6'), true), '2001:db8:1:2'); });
+  test('只相信 Google 加上的最後一個 IP，並正確展開 IPv6 :: 與預先限流', () => {
+    const q = (h, a = '10.0.0.1') => ({ headers: h ? { 'x-forwarded-for': h } : {}, socket: { remoteAddress: a } });
+    assert.equal(clientIp(q('6.6.6.6, 1.2.3.4'), true), '1.2.3.4'); assert.equal(clientIp(q('6.6.6.6'), false), '10.0.0.1'); assert.equal(clientIp(q('', '::ffff:9.9.9.9'), true), '9.9.9.9'); assert.equal(clientIp(q('2001:db8:1:2:3:4:5:6'), true), '2001:db8:1:2');
+    assert.equal(clientIp(q('2001:0db8::1'), true), '2001:db8:0:0'); assert.equal(clientIp(q('2001:db8:0:0::99'), true), '2001:db8:0:0');
+    let now = 1000; const hit = limiter(() => now);
+    hit('k', 2, 10000); hit('k', 2, 10000); assert.throws(() => hit.check('k', 2), { code: 'rate_limited' });
+    now += 11000; assert.doesNotThrow(() => hit.check('k', 2));
+  });
 });
 
 describe('Cloud Storage', () => {

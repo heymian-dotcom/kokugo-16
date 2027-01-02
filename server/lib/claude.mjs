@@ -13,14 +13,15 @@ const SKIP = new Set(['reasoning', 'web_search_call', 'compaction']); // 另一�
 const bad = (message, param) => fail('bad_request', message, { param, by: 'claude' });
 
 /** Claude 的結構化輸出不收數量和大小的限制：拿走，改寫在說明裏。網頁收到之後會再按原本的 schema 收窄 */
-export function plainSchema(s) {
-  if (Array.isArray(s)) return s.map(plainSchema); if (!isObj(s)) return s;
+export function plainSchema(s, depth = 0) {
+  if (depth > 32) bad('schema is nested too deeply', 'schema');
+  if (Array.isArray(s)) return s.map(x => plainSchema(x, depth + 1)); if (!isObj(s)) return s;
   const { minimum: lo, maximum: hi, minLength, maxLength, minItems, maxItems, pattern, exclusiveMinimum, exclusiveMaximum, multipleOf, uniqueItems, ...o } = s, say = [];
   if (lo !== undefined || hi !== undefined) say.push(`數值 ${lo ?? ''} 至 ${hi ?? ''}`); if (minItems !== undefined) say.push(`最少 ${minItems} 項`); if (maxItems !== undefined) say.push(`最多 ${maxItems} 項`);
   if (minLength !== undefined) say.push(`最少 ${minLength} 字`); if (maxLength !== undefined) say.push(`最多 ${maxLength} 字`); if (pattern !== undefined) say.push(`格式 ${pattern}`);
   if (say.length) o.description = [o.description, say.join('，')].filter(Boolean).join('；');
-  for (const k of ['properties', '$defs']) if (isObj(o[k])) o[k] = Object.fromEntries(Object.entries(o[k]).map(([n, x]) => [n, plainSchema(x)]));
-  for (const k of ['items', 'anyOf', 'allOf']) if (o[k]) o[k] = plainSchema(o[k]);
+  for (const k of ['properties', '$defs']) if (isObj(o[k])) o[k] = Object.fromEntries(Object.entries(o[k]).map(([n, x]) => [n, plainSchema(x, depth + 1)]));
+  for (const k of ['items', 'anyOf', 'allOf']) if (o[k]) o[k] = plainSchema(o[k], depth + 1);
   if (o.properties) { o.required = Object.keys(o.properties); o.additionalProperties = false; } return o;
 }
 
@@ -87,38 +88,39 @@ export function toOutput(content, { json, refused }) {
   for (const b of content) if (b.type === 'tool_use') out.push({ type: 'function_call', from: 'claude', call_id: b.id, name: b.name, arguments: JSON.stringify(b.input ?? {}) }); return out;
 }
 
+const UPSTREAM_IDLE = 10 * 60000;
 export function createClaude({ cfg, budget, pingMs = 15000 }) {
   let client = null; const open = () => client ??= new Anthropic({ apiKey: cfg.claudeKey, authToken: null, baseURL: cfg.anthropic, maxRetries: 2, timeout: 55 * 60000, logLevel: 'off' });
   return async function claude(c) {
     const b = await c.json(32 * 1024 * 1024), task = b.task === undefined ? 'other' : b.task; if (typeof task !== 'string' || !/^[a-z0-9-]{1,24}$/.test(task)) bad('malformed task', 'task');
     if (!cfg.claudeKey) throw new Fail('upstream_key', 'no Anthropic API key is configured', { by: 'claude', upstream: 'none' });
     const req = buildRequest(b), json = !!req.output_config.format, inTok = guessInput([b.input, b.system, b.context, b.tools, b.schema]) * 1.2; Object.assign(c.note, { task, model: CLAUDE });
-    const hold = await budget.reserve(claudeGuess(CLAUDE, inTok, req.max_tokens), 60 * 60000), { res } = c; let usd = 0, idle = false, beat = null, chars = 0, began = 0, live = false;
+    const hold = await budget.reserve(claudeGuess(CLAUDE, inTok, req.max_tokens), 60 * 60000), { res } = c; let usd = 0, idle = false, beat = null, chars = 0, began = 0, live = false, lastAt = Date.now(), curStream = null;
     const send = (type, v) => { idle = false; if (!res.destroyed && !res.writableEnded) res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...v })}\n\n`); };
-    const start = () => { if (res.headersSent) return; res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' }); res.flushHeaders(); beat = setInterval(() => { if (idle && !res.writableEnded) res.write(': ping\n\n'); idle = true; }, pingMs); };
+    const start = () => { if (res.headersSent) return; res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' }); res.flushHeaders(); beat = setInterval(() => { if (live && Date.now() - lastAt > UPSTREAM_IDLE) { curStream?.abort?.(); return; } if (idle && !res.destroyed && !res.writableEnded) res.write(': ping\n\n'); idle = true; }, pingMs); };
     const total = { input_tokens: 0, output_tokens: 0 }; let done = [], messages = req.messages, last = null;
     try {
       for (let turn = 0, again = 0; ; ) {
-        chars = 0; began = Date.now(); live = true; const s = open().beta.messages.stream({ ...req, messages }, { signal: c.signal });
+        chars = 0; began = lastAt = Date.now(); live = true; const s = curStream = open().beta.messages.stream({ ...req, messages }, { signal: c.signal });
         for await (const e of s) {
-          start(); if (e.type === 'content_block_start' && e.content_block.type === 'server_tool_use') send('response.output_item.added', { output_index: 0, item: { type: 'web_search_call' } });
+          lastAt = Date.now(); start(); if (e.type === 'content_block_start' && e.content_block.type === 'server_tool_use') send('response.output_item.added', { output_index: 0, item: { type: 'web_search_call' } });
           else if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') { chars += e.delta.text.length; send('response.output_text.delta', { output_index: 0, content_index: 0, delta: e.delta.text }); }
         }
-        last = await s.finalMessage(); live = false; start(); usd += claudeCost(last); const u = last.usage; total.input_tokens += u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0); total.output_tokens += u.output_tokens;
+        last = await s.finalMessage(); live = false; curStream = null; start(); usd += claudeCost(last); const u = last.usage; total.input_tokens += u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0); total.output_tokens += u.output_tokens;
         if (last.stop_reason === 'schema_enforcement_failed' && again++ < 1) continue; // 格式對不上的一份要整份丟掉，重做一次
         done = [...done, ...last.content]; if (last.stop_reason !== 'pause_turn' || ++turn > 6) break;
         messages = [...req.messages, { role: 'assistant', content: done }]; // 上網查得久會停一停，照樣送回去就會接着做
       }
       const why = last.stop_reason; Object.assign(c.note, { in: total.input_tokens, out: total.output_tokens, end: why }); await finish();
-      if (why === 'schema_enforcement_failed') send('error', { code: 'bad_output', message: 'the answer did not match the schema' });
+      if (why === 'schema_enforcement_failed') send('error', { code: 'bad_output', message: 'the answer did not match the schema', by: 'claude' });
       else { const cut = !['end_turn', 'stop_sequence', 'tool_use', 'refusal'].includes(why), type = cut ? 'response.incomplete' : 'response.completed'; send(type, { response: { model: last.model, output: toOutput(done, { json, refused: why === 'refusal' }), usage: total, ...(cut && { incomplete_details: { reason: 'max_output_tokens' } }) } }); }
-      if (!res.writableEnded) res.end();
+      if (!res.destroyed && !res.writableEnded) res.end();
     } catch (e) {
       // 中途停了的一輪沒有用量：思考不會送出來，所以連時間也計算在內，寧可高估
       if (live && res.headersSent) usd += claudeGuess(CLAUDE, inTok, Math.max(chars * 1.2, (Date.now() - began) / 1000 * 60)); await finish();
       if (c.signal.aborted) throw Object.assign(new Error('client gone'), { gone: true }); const f = claudeFail(e); if (!res.headersSent) throw f;
-      Object.assign(c.note, { err: f.code, up: f.extra.upstream }); send('error', { code: f.code, message: f.message }); res.end();
-    } finally { clearInterval(beat); }
+      Object.assign(c.note, { err: f.code, up: f.extra.upstream }); send('error', { code: f.code, message: f.message, by: 'claude', ...(f.extra.model && { model: f.extra.model }), ...(f.extra.retry && { retry: f.extra.retry }), ...(f.extra.upstream && { upstream: f.extra.upstream }) }); if (!res.destroyed && !res.writableEnded) res.end();
+    } finally { clearInterval(beat); curStream = null; }
     async function finish() { if (finish.done) return; finish.done = true; c.note.usd = usd; await budget.settle(hold, { usd, task, model: CLAUDE }).catch(() => { c.note.booked = false; }); }
   };
 }

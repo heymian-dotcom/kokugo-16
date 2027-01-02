@@ -1,6 +1,6 @@
 import { Fail, fail } from './errors.mjs';
 import { upstreamFail } from './openai.mjs';
-import { textCost, textGuess } from './prices.mjs';
+import { TIER, textCost, textGuess } from './prices.mjs';
 import { isObj } from './util.mjs';
 
 export const TEXT_MODEL = /^gpt-\d+(\.\d+)?(-(astra|sol|terra|luna|pro|mini))?$/;
@@ -25,6 +25,7 @@ function checkInput(input) {
 export function cleanRespond(b) {
   if (typeof b.model !== 'string' || !TEXT_MODEL.test(b.model)) fail('bad_request', 'this model is not allowed', { param: 'model' });
   if (typeof b.input === 'string' ? !b.input : !Array.isArray(b.input) || !b.input.length) fail('bad_request', 'input is required', { param: 'input' });
+  if (b.service_tier !== undefined && b.service_tier !== null && (typeof b.service_tier !== 'string' || !Object.hasOwn(TIER, b.service_tier))) fail('bad_request', 'unsupported service_tier', { param: 'service_tier' });
   checkTools(b.tools); checkReasoning(b.reasoning, 'reasoning.experimental'); if (Array.isArray(b.input)) checkInput(b.input);
   const out = {}; for (const k of KEEP) if (b[k] !== undefined) out[k] = b[k];
   return { stream_options: { include_obfuscation: false }, ...out, store: false, stream: true };
@@ -62,12 +63,14 @@ export function watchSSE() {
   }
 }
 
+const UPSTREAM_IDLE = 10 * 60000;
 export function createRespond({ up, budget, pingMs = 15000 }) {
   return async function respond(c) {
     const b = await c.json(32 * 1024 * 1024), task = b.task === undefined ? 'other' : b.task;
     if (typeof task !== 'string' || !/^[a-z0-9-]{1,24}$/.test(task)) fail('bad_request', 'malformed task', { param: 'task' });
     const body = { ...cleanRespond(b), safety_identifier: up.safetyId }, model = body.model;
-    const inTok = guessInput([body.input, body.instructions, body.tools, body.text]), outMax = Number.isFinite(body.max_output_tokens) ? Math.min(128000, Math.max(16, body.max_output_tokens)) : 25000;
+    const inTok = guessInput([body.input, body.instructions, body.tools, body.text]), outMax = Number.isFinite(body.max_output_tokens) ? Math.min(128000, Math.max(16, Math.round(body.max_output_tokens))) : 25000;
+    if (body.max_output_tokens !== undefined) body.max_output_tokens = outMax;
     Object.assign(c.note, { task, model });
     const hold = await budget.reserve(textGuess(model, inTok, outMax, body.service_tier), 60 * 60000);
     let usd = 0;
@@ -77,11 +80,16 @@ export function createRespond({ up, budget, pingMs = 15000 }) {
       if (r.statusCode !== 200) throw upstreamFail(r.statusCode, (await up.read(r, 1e6, 10000)).toString('utf8'), r.headers, model);
       const w = watchSSE(), { res } = c;
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' }); res.flushHeaders();
-      // 深思時可以幾分鐘沒有輸出。每 15 秒在事件之間插一行註解，免得中途的網絡設備當作斷線
-      let idle = false; const beat = setInterval(() => { if (idle && w.seen.clean && !res.writableEnded) res.write(': ping\n\n'); idle = true; }, pingMs);
+      // 深思時可以幾分鐘沒有輸出。每 15 秒在事件之間插一行註解，免得中途的網絡設備當作斷線；但上游太久完全沒訊號就主動中斷
+      let idle = false, lastAt = Date.now();
+      const beat = setInterval(() => {
+        if (Date.now() - lastAt > UPSTREAM_IDLE) { r.destroy(new Error('upstream idle timeout')); return; }
+        if (idle && w.seen.clean && !res.destroyed && !res.writableEnded) res.write(': ping\n\n');
+        idle = true;
+      }, pingMs);
       let broke = false;
       try {
-        for await (const chunk of r) { idle = false; w.push(chunk); if (!res.write(chunk) && !c.signal.aborted) await new Promise(ok => { const go = () => { res.off('drain', go); c.signal.removeEventListener('abort', go); ok(); }; res.on('drain', go); c.signal.addEventListener('abort', go); }); }
+        for await (const chunk of r) { idle = false; lastAt = Date.now(); w.push(chunk); if (!res.write(chunk) && !c.signal.aborted) await new Promise(ok => { const go = () => { res.off('drain', go); c.signal.removeEventListener('abort', go); ok(); }; res.on('drain', go); c.signal.addEventListener('abort', go); }); }
       } catch { broke = true; } finally { clearInterval(beat); }
       const { end, response, chars } = w.seen;
       // 沒有 usage 的情形（客戶端取消、上游中斷、失敗）：輸入照估算，輸出按已經見到的字；被長度截斷的按上限計

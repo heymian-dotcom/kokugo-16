@@ -46,7 +46,7 @@ export async function strokes(k) {
 }
 let st = [], done = 0, miss = 0, play = 0, wordsIn = [];
 export const oneKanji = {
-  async enter(h) { const k = String.fromCodePoint(parseInt(h, 16) || 0x5b57); cur = (await kanjiMap()).get(k) || { k, on: [], kun: [], en: [], jy: [], py: [], ko: [], ex: [], g: 9 }; st = await strokes(k).catch(() => null) || []; done = 0; miss = 0; play++; },
+  async enter(h) { const cp = parseInt(h, 16); const k = Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '字'; cur = (await kanjiMap()).get(k) || { k, on: [], kun: [], en: [], jy: [], py: [], ko: [], ex: [], g: 9 }; if (cur.g <= 7 && (!list.length || list[0]?.g !== cur.g)) list = (await table()).filter(x => x.g === cur.g); st = await strokes(k).catch(() => null) || []; done = 0; miss = 0; play++; },
   render() {
     const k = cur, i = list.findIndex(x => x.k === k.k), near = d => { const x = list[i + d]; return x && i >= 0 ? html`<a class="btn" lang="ja" href="#k-${hex(x.k)}">${x.k}</a>` : ''; };
     return html`<div class="band"><div class="in"><div class="row sp"><a href="#kanji-${Math.min(7, k.g)}">← ${NAME[k.g] || '漢字'}表</a><div class="row">${near(-1)}${near(1)}</div></div>

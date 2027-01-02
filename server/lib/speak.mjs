@@ -20,14 +20,14 @@ Do not answer, translate, explain, greet, summarize, correct or skip anything. R
 The text is Japanese: use standard Tokyo pronunciation and pitch accent. Only when a whole sentence is clearly written in Chinese or English, read that sentence in its own language.
 ${style ? `\n# Delivery\nThis only affects how it sounds, never which words are said.\n${style}` : 'Pace: clear and unhurried, like a teacher reading a textbook to a class.'}`;
 
-export function createSpeak({ up, budget, media, store, log = () => {} }) {
+export function createSpeak({ up, budget, media, store, now = Date.now, log = () => {} }) {
   const flying = new Map(), line = gate(6);
   const ENGINE = {
     realtime: ({ text, model, voice, orders }) => new Promise((ok, no) => {
       const ws = up.socket('/v1/realtime?model=' + encodeURIComponent(model), { 'OpenAI-Safety-Identifier': up.safetyId }), box = []; let said = '', open = false, over = false;
       const end = (f, x) => { if (over) return; over = true; clearTimeout(t); try { ws.close(1000); } catch { /* 已經關了 */ } if (f === no && box.length) x.spent = true; f(x); };
       const t = setTimeout(() => end(no, new Fail('upstream_busy', 'OpenAI took too long to read the text', { retry: 5 })), 180000 + text.length * 600); // 最高強度會先想清楚讀音和語調才開口
-      const send = v => ws.send(JSON.stringify(v));
+      const send = v => { try { ws.send(JSON.stringify(v)); } catch { end(no, new Fail('upstream_error', 'the voice connection broke')); } };
       ws.onopen = () => { open = true; };
       ws.onerror = ws.onclose = async () => { if (over) return; if (open) return end(no, new Fail('upstream_error', 'the voice connection broke')); over = true; clearTimeout(t); no(await up.explain(model)); };
       ws.onmessage = ({ data }) => {
@@ -64,15 +64,16 @@ export function createSpeak({ up, budget, media, store, log = () => {} }) {
     Object.assign(c.note, { task: 'speak', model });
     const key = sha(JSON.stringify(['v2', // 讀法改了就換版本，舊的聲音不再用
        engine, model, voice, style.trim(), text])).slice(0, 40);
-    // 預先載入和按鈕常常同時要同一句：後來的等第一個做完，不重複付錢
-    let job = flying.get(key);
-    if (!job) { job = run().finally(() => flying.delete(key)); flying.set(key, job); job.catch(() => {}); }
+    // 預先載入和按鈕常常同時要同一句：後來的等第一個做完，不重複付錢；要求 fresh 的不併入非 fresh
+    const flyKey = fresh ? 'f:' + key : key;
+    let job = flying.get(flyKey);
+    if (!job) { job = run().finally(() => flying.delete(flyKey)); flying.set(flyKey, job); job.catch(() => {}); }
     return job;
 
     async function run() {
       const old = await store.get('speak/' + key), good = old?.id && await media.has(old.id); if (good && !fresh) return old;
-      if (!fresh && old?.bad > Date.now() - UNREAD) throw unread(); // 古文、罕見人名這類句子，再試也一樣讀不準，而每次試三遍都要付錢
-      const made = await line(() => make({ text, voice, style: style.trim(), engine, model, note: c.note })).catch(async e => { if (!good && e?.extra?.upstream === 'transcript_mismatch') await store.tx(async t => { t.set('speak/' + key, { bad: Date.now() }); }).catch(() => {}); throw e; });
+      if (!fresh && old?.bad > now() - UNREAD) throw unread(); // 古文、罕見人名這類句子，再試也一樣讀不準，而每次試三遍都要付錢
+      const made = await line(() => make({ text, voice, style: style.trim(), engine, model, note: c.note })).catch(async e => { if (!good && e?.extra?.upstream === 'transcript_mismatch') await store.tx(async t => { t.set('speak/' + key, { bad: now() }); }).catch(() => {}); throw e; });
       const mp3 = await toMp3(made.pcm), out = { id: await media.put(mp3, 'audio/mpeg'), ms: pcmMs(made.pcm), said: made.said };
       await store.tx(async t => { t.set('speak/' + key, out); }); return out;
     }
@@ -85,7 +86,7 @@ export function createSpeak({ up, budget, media, store, log = () => {} }) {
       if (i === 1 && first) continue; // 第一次就連不上：直接換引擎
       const m = name === engine ? model : MODELS[name][1];
       try {
-        const got = await attempt(name, { text, model: m, voice: name === 'audio' && voice === 'verse' ? 'marin' : voice, orders: orders(style) }); usd += got.usd; note.usd = usd; note.tries = i + 1; note.model = m;
+        const got = await attempt(name, { text, model: m, voice: name === 'audio' && voice === 'verse' ? 'marin' : voice, orders: orders(style) }, note); usd += got.usd; note.usd = usd; note.tries = i + 1; note.model = m;
         const v = compare(text, got.said), ms = pcmMs(got.pcm);
         if (v.ok && ms > 100 && ms >= normal(text).length * 35) return got; // 逐字稿齊全而聲音短得不合理，就是聲音斷了。課文有一個字的標題，所以下限不可以定得高
         unlike = true; log({ kind: 'speak_mismatch', model: m, cost: v.cost, limit: v.limit, chars: text.length, ms });
@@ -93,11 +94,11 @@ export function createSpeak({ up, budget, media, store, log = () => {} }) {
     }
     throw unlike ? unread() : first;
   }
-  async function attempt(name, o) {
+  async function attempt(name, o, note) {
     const hold = await budget.reserve(voiceGuess(o.model, o.text.length), 12 * 60000); let usd = 0;
     try { const r = await ENGINE[name](o); usd = r.usage ? voiceCost(o.model, r.usage) : voiceGuess(o.model, o.text.length); return { ...r, usd }; }
     catch (e) { usd = e.spent ? voiceGuess(o.model, o.text.length) : 0; throw e; }
-    finally { await budget.settle(hold, { usd, task: 'speak', model: o.model }); }
+    finally { await budget.settle(hold, { usd, task: 'speak', model: o.model }).catch(() => { note.booked = false; }); }
   }
 }
 /** 參數由後端自己組成，所以上游說參數錯是我們的問題，不是前端的 */

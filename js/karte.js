@@ -68,7 +68,8 @@ ${DATA}`,
 /** 這件事做了沒有：自己打勾，或者程式看得到做過 */
 function finished(p, i, w = W) {
   if (w.data.done?.[i]) return true; if (w.data.done?.[i] === 0) return false; const t = w.at, [a, b] = p.go.split('--'), k = a.split('-')[0], id = a.slice(k.length + 1);
-  if (k === 'u') return b === 'test' && (prog(id).at || 0) > t; if (k === 'exam') return (store.exam[id]?.at || 0) > t; if (k === 'review') { for (let d = 0; plusDays(d) > t; d--) if (dayTotal(dayOf(plusDays(d) + 1)).r > 9) return true; return false; } return works.some(x => x.type === k && x.at > t && (!book.unit[id] || !x.unit || x.unit === id) && (k !== 'drill' || x.data.done));
+  const kind = k === 'seidoku' ? 'read' : k === 'narrate' ? 'cast' : k;
+  if (k === 'u') return b === 'test' && (prog(id).at || 0) > t; if (k === 'exam') return (store.exam[id]?.at || 0) > t; if (k === 'review') { for (let d = 0; plusDays(d) > t; d--) if (dayTotal(dayOf(plusDays(d) + 1)).r > 9) return true; return false; } return works.some(x => x.type === kind && x.at > t && (!book.unit[id] || !x.unit || x.unit === id) && (k !== 'drill' || x.data.done));
 }
 
 // —— 今日老師建議 ——

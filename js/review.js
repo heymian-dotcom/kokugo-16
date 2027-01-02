@@ -46,4 +46,4 @@ export const reviewActs = {
   'rv-done': () => { const c = q[i], a = state(c.id) || [0, 0, 0, 0, 0, 0, 0, 0]; setCard(c.id, [8, ...a.slice(1)]); undo = null; next(); },
   'rv-say': () => { const c = q[i]; say(c.t === 'k' ? c.k.ex[0]?.[1] || c.k.k : c.r || c.w, { id: 'word' }).catch(() => {}); },
 };
-addEventListener('keydown', e => { if (!location.hash.startsWith('#review') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !q[i]) return; if (!open && (e.key === ' ' || e.key === 'Enter') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); reviewActs.flip(); } else if (open && '1234'.includes(e.key)) reviewActs.grade(e.key); });
+addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey || !location.hash.startsWith('#review') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !q[i]) return; if (!open && (e.key === ' ' || e.key === 'Enter') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); reviewActs.flip(); } else if (open && '1234'.includes(e.key)) reviewActs.grade(e.key); });

@@ -4,8 +4,8 @@ import { gradeOf } from './dict.js';
 import { toHira, hasKanji, SEG, CHUNK, ENDS, plainOf } from './jp.js';
 import { openWord } from './sheet.js';
 import { say, hush, speaking, onVoice, voiceInfo, voices } from './voice.js';
-import { fontSize, folioActs } from './folio.js';
-import { linesOf, ownOf, yomiReady } from './yomi.js';
+import { fontSize, folioActs, markJumped } from './folio.js';
+import { linesOf, ownOf, yomiReady, isYomiReady } from './yomi.js';
 import { cloud } from './cloud.js';
 // 課文閱讀器：直排／橫排、四種注音方式、點字查字典、逐句朗讀
 export { plainOf };
@@ -23,6 +23,7 @@ export const kyo = g => g <= 6 ? 'kyo' : '';
 let now = null; // 正在顯示的課文 {id, part, data, words:Set, title, g, y}
 /** 給精讀、朗讀老師：讀自己的書（貼文、影相）時，畫面上的是哪一篇 */
 export const shown = () => $('#txt') && now;
+export const clearShown = () => { now = null; };
 
 export function toolbar(id, extra = '') {
   const p = store.prefs; return html`<div class="tool"><button data-act="vert" aria-pressed="${!!p.vert}">${p.vert ? '改為橫排' : '改為直排'}</button>
@@ -74,7 +75,7 @@ export function firstSeen(box) {
   return 0;
 }
 /** 閱讀頁打開後捲到第 n 句並標出來（網址 #t-課文--節--句）。在 mount 裏叫；等路由捲回頁頂之後才捲 */
-export function showLine(n) { setTimeout(() => { const L = [...document.querySelectorAll(`#main [data-l="${+n}"]`)]; L.forEach(e => e.classList.add('on')); L[0]?.scrollIntoView({ block: 'center', inline: 'center' }); }, 60); }
+export function showLine(n) { setTimeout(() => { const L = [...document.querySelectorAll(`#main [data-l="${+n}"]`)]; L.forEach(e => e.classList.add('on')); L[0]?.scrollIntoView({ block: 'center', inline: 'center' }); markJumped(); }, 60); }
 // 裝置朗讀。保存句號而非字元位置，暫停後從該句句首再讀。
 let track = null;
 const speechBar = () => $('.listen-controls');
@@ -112,7 +113,7 @@ function readAt(step = 0) {
     toast('未能朗讀。請在裝置的語音設定下載日文聲音，然後重新打開課文。'); closeTrack();
   });
 }
-export function aloud() {
+export async function aloud() {
   if (track && track.box.isConnected) {
     if (speaking() === 'txt') { track.run = null; hush(); controls(); }
     else readAt();
@@ -120,6 +121,7 @@ export function aloud() {
   }
   const box = $('.focused .txt') || $('#txt') || $('.txt'); if (!box) return;
   if (!voices().length) { toast('裝置未提供日語聲音。請先在系統語音設定下載日文語音。'); return; }
+  if (box.id === 'txt' && now && !isYomiReady()) { await yomiReady().catch(() => {}); if (!box.isConnected) return; }
   const lines = box.id === 'txt' && now ? linesOf(now.data,{hint:ownOf([now.data])})
     : $$('[data-l]',box).map(el => ({ n:+el.dataset.l, say:el.dataset.say || el.textContent })).filter(l => /[ぁ-ヿ一-龯々]/.test(l.say));
   if (!lines.length) return;
@@ -137,7 +139,8 @@ onVoice(e => {
   if (!track) return;
   if (e.id === null) { controls(); return; }
   track.at = e.line;
-  const parts = $$('[data-l="' + track.lines[e.line].n + '"]',track.box);
+  const line = track.lines[e.line]; if (!line) return;
+  const parts = $$('[data-l="' + line.n + '"]',track.box);
   parts.forEach(x => x.classList.add('on'));
   parts[0]?.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
 });
@@ -145,11 +148,11 @@ export function detachTrack() { if (track) closeTrack(); }
 export const readerActs = {
   ...folioActs, vert: () => setPrefs({ vert: !store.prefs.vert }), 'read-aloud': aloud,
   'sound-play':aloud, 'sound-close':closeTrack, 'sound-step':readAt,
-  'sound-echo':() => { track.echo = !track.echo; controls(); toast(track.echo ? '每句讀完會留時間讓你跟讀' : '連續朗讀'); },
+  'sound-echo':() => { if (!track) return; track.echo = !track.echo; controls(); toast(track.echo ? '每句讀完會留時間讓你跟讀' : '連續朗讀'); },
 };
 export const readerChange = {
   furi:v => setPrefs({ furi:v }), paper:(v,k) => setPrefs({ [k]:v }),
-  soundRate:v => { track.rate = +v; if (speaking() === 'txt') readAt(); },
-  speaker:v => { track.speaker = v; if (speaking() === 'txt') readAt(); },
+  soundRate:v => { if (!track) return; track.rate = +v; if (speaking() === 'txt') readAt(); },
+  speaker:v => { if (!track) return; track.speaker = v; if (speaking() === 'txt') readAt(); },
 };
 yomiReady().catch(() => {});

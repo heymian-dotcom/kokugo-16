@@ -62,7 +62,8 @@ export async function scan(text, max = 12) {
   const want = []; for (let n = s.length; n > 0; n--) for (const [w, need, why] of deep(s.slice(0, n))) want.push({ n, w, need, why });
   const at = await idsOf(want.map(x => x.w)), out = [];
   for (const x of want) {
-    const ids = at.get(x.w); if (!ids || out.length >= 4) continue; if (out.some(o => o.len < x.n)) continue;
+    if (out.length >= 4) break;
+    const ids = at.get(x.w); if (!ids) continue; if (out.some(o => o.len < x.n)) continue;
     const list = (await entries(ids.slice(0, 8))).filter(e => fits(e, x.need)); if (list.length && !out.some(o => o.form === x.w)) out.push({ len: x.n, form: x.w, why: x.why, list });
   }
   return out.sort((a, b) => b.len - a.len);
@@ -73,7 +74,7 @@ export async function look(w, r) {
   if (r) { const h = toHira(r), hit = l.filter(e => e.r.some(x => toHira(x) === h)); if (hit.length) l = hit; } return l;
 }
 let trad = null;
-const toJp = async s => { if (!trad) { const m = await kanjiMap(); trad = new Map(); for (const x of m.values()) if (x.old && x.g < 8) trad.set(x.old, x.k); for (const [a, b] of Object.entries({ 溫: '温', 脫: '脱', 說: '説', 內: '内', 吳: '呉', 戶: '戸', 收: '収', 黃: '黄', 綠: '緑', 錄: '録', 產: '産', 歲: '歳', 靜: '静', 淨: '浄', 爭: '争', 強: '強', 彥: '彦', 顏: '顔', 每: '毎', 步: '歩', 為: '為', 裡: '裏', 衆: '衆', 眾: '衆', 鬥: '闘', 啟: '啓', 查: '査', 羣: '群', 峯: '峰', 牀: '床', 銹: '錆' })) trad.set(a, b); } return [...s].map(c => trad.get(c) || c).join(''); };
+const toJp = async s => { if (!trad) { const m = await kanjiMap(); trad = new Map(); for (const x of m.values()) if (x.old && x.g < 8) trad.set(x.old, x.k); for (const [a, b] of Object.entries({ 溫: '温', 脫: '脱', 說: '説', 內: '内', 吳: '呉', 戶: '戸', 收: '収', 黃: '黄', 綠: '緑', 錄: '録', 產: '産', 歲: '歳', 靜: '静', 淨: '浄', 爭: '争', 強: '強', 彥: '彦', 顏: '顔', 每: '毎', 步: '歩', 爲: '為', 裡: '裏', 衆: '衆', 眾: '衆', 鬥: '闘', 啟: '啓', 查: '査', 羣: '群', 峯: '峰', 牀: '床', 銹: '錆' })) trad.set(a, b); } return [...s].map(c => trad.get(c) || c).join(''); };
 /** 搜尋框：日文（漢字、假名、羅馬字、繁體字形）或中文、英文、韓文意思 */
 export async function find(q) {
   q = q.trim(); if (!q) return []; const out = new Map(), add = l => l.forEach(e => out.has(e.id) || out.set(e.id, e));
