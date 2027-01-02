@@ -132,7 +132,8 @@ describe('登入狀態', () => {
   });
   test('登出、登出其他裝置、登出所有裝置', async () => {
     const a = (await k.login())[1].token, b = (await k.login())[1].token, [, me] = await k.api('GET', '/v1/me'); assert.equal(me.sessions.length, 3); const id = (await k.api('GET', '/v1/me', undefined, { token: a }))[1].sessions.find(s => s.current).id;
-    assert.equal((await k.api('DELETE', '/v1/sessions/' + id))[0], 200); assert.equal((await k.api('GET', '/v1/me', undefined, { token: a }))[0], 401); assert.equal((await k.api('DELETE', '/v1/sessions/' + id))[0], 404); assert.equal((await k.api('POST', '/v1/logout', {}, { token: b }))[0], 200); assert.equal((await k.api('GET', '/v1/me', undefined, { token: b }))[0], 401);
+    k.clock.t += 6 * MIN; assert.equal(code(await k.api('DELETE', '/v1/sessions/' + id)), 'reauth_required', '剛登入或確認過太久，都不可以登出別的裝置'); assert.equal(code(await k.api('DELETE', '/v1/sessions/nope')), 'reauth_required', '未確認身分，不透露編號存不存在'); assert.equal((await k.api('GET', '/v1/me', undefined, { token: a }))[0], 200, '被拒時對方仍然登入');
+    await k.reauth(); assert.equal((await k.api('DELETE', '/v1/sessions/' + id))[0], 200); assert.equal((await k.api('GET', '/v1/me', undefined, { token: a }))[0], 401); assert.equal((await k.api('DELETE', '/v1/sessions/' + id))[0], 404); assert.equal((await k.api('POST', '/v1/logout', {}, { token: b }))[0], 200); assert.equal((await k.api('GET', '/v1/me', undefined, { token: b }))[0], 401);
     const c = (await k.login())[1].token; await k.reauth(); assert.equal((await k.api('POST', '/v1/logout', { all: true }))[0], 200); for (const t of [k.token, c]) assert.equal((await k.api('GET', '/v1/me', undefined, { token: t }))[0], 401);
   });
 });

@@ -68,6 +68,7 @@ def main(argv):
         if not state["billing"]:
             fail("FAILED_PRECONDITION: Billing account for project is not found. Billing must be enabled.")
         state["apis"] = sorted({*state["apis"], *words[2:]})
+        time.sleep(float(os.environ.get("FAKE_ENABLE", 0)))  # 真的要等約一分鐘；測試「等候期間貼上」時才等
         done(quiet=True)
 
     api = {"run": "run", "secrets": "secretmanager", "firestore": "firestore", "iam": "iam"}.get(words[0])

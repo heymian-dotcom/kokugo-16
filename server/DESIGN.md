@@ -36,7 +36,7 @@
 - 有效 passkey 之下連續錯 5 次密碼：鎖 15 分鐘，之後每次加倍，上限 24 小時。
 - 首次設定：部署程式產生一次性設定碼（32 位元組），後端只有它的 SHA-256 和到期時間（環境變數 `SETUP_HASH`、`SETUP_UNTIL`，預設 1 小時）。用過即作廢（資料庫記下雜湊）。已有擁有者時，只有部署程式以 `--reset` 重新發碼才能再設定；重新設定會移除舊 passkey、舊密碼、所有登入，保留學習記錄。
 - session：token 是 16 位元組隨機值加 16 位元組伺服器 HMAC（43 個字元），先驗 HMAC 才讀資料庫，亂造的即時拒絕；資料庫只存 SHA-256。閒置 14 日或滿 60 日失效。前端放在 `localStorage['kokugo16.cloud']`，用 `Authorization: Bearer` 送出，不用 cookie。
-- 重要操作（加／刪 passkey、改密碼、調高每月上限、登出所有裝置）要在 5 分鐘內 reauth。剛登入、剛設定也不算，所以單憑偷來的 token 不能接管帳戶。
+- 重要操作（加／刪 passkey、改密碼、調高每月上限、登出另一部或所有裝置）要在 5 分鐘內 reauth。剛登入、剛設定也不算，所以單憑偷來的 token 不能接管帳戶。
 - 不可刪除最後一個 passkey（開了 Google 登入除外）。刪除 passkey 時，用它登入的其他裝置一併登出。
 - 登入事件的 `kind`：`setup`、`reset`、`login`、`reauth`、`bad_password`、`locked`、`logout`、`logout_all`、`session_removed`、`passkey_added`、`passkey_removed`、`password_changed`、`limit_raised`、`google_login`。
 - 登入錯誤一律同一句「登入不成功」，不說明是 passkey 還是密碼錯；鎖定時可說明要等多久（此時已過 passkey）。
@@ -70,7 +70,7 @@
 | `POST /v1/logout` | `{all?:true}` |
 | `GET /v1/me` | `{passkeys:[{id,name,created,used}],sessions:[{id,device,created,seen,current}],events:[最近 30 項登入事件 {t,kind,device}],usage:{…同 /v1/usage},media:bool}` |
 | `POST /v1/passkeys/options`、`/finish` | 加一個 passkey，`{credential,name}` |
-| `DELETE /v1/passkeys/{id}`、`DELETE /v1/sessions/{id}` | |
+| `DELETE /v1/passkeys/{id}`、`DELETE /v1/sessions/{id}` | 都要先 reauth |
 | `POST /v1/password` | `{password}` |
 | `GET /v1/models` | 上游 `/v1/models` 的 id 陣列，伺服器快取 1 小時 |
 | `POST /v1/respond` | 轉發 Responses API。body 就是上游格式，伺服器只留白名單欄位，強制 `store:false`、`stream:true`。另可帶 `task`（記帳用標籤 `[a-z0-9-]{1,24}`，不送上游）。回應是**原樣轉發的 SSE**。上游在開始串流前出錯就回 JSON 錯誤；開始後出錯就轉發上游的錯誤事件；上游中途斷線就補一個 `{"type":"error","code":"stream_cut"}`。超過 15 秒沒有輸出時，在事件之間插入 `: ping` 註解行。客戶端斷線要取消上游 |
