@@ -21,7 +21,7 @@ const failed = e => { page(html`<p class="red" role="status" style="margin-top:1
 const yours = n => n ? html`<div class="ans"><label class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="mine" checked><span>這部裝置有 ${n} 項未登入時留下的記錄，是我本人的，合併到我的帳戶</span></label><p class="note" style="margin:6px 0 0">如果有其他人用過這部裝置，就取消勾選：登入後，這部裝置的本機記錄（包括未傳到雲端的）會清走，改用雲端的一份。</p></div>` : '';
 
 async function start() {
-  if (!cloud.allowed) return page(html`<p style="margin-top:12px">登入只可以在 heymian-dotcom.github.io/kokugo-16 直接打開的頁面進行，不可以在別的網站或 app 內嵌的畫面登入。</p>`);
+  if (!cloud.allowed) return page(html`<p style="margin-top:12px">登入只可以在 kokugo.cloud.run 或 heymian-dotcom.github.io/kokugo-16 直接打開的頁面進行，不可以在別的網站或 app 內嵌的畫面登入。</p>`);
   if (confirm ? !cloud.in : cloud.in) return location.replace(confirm ? 'index.html#login' : back);
   let s; try { s = await cloud.status(); } catch (e) { return failed(e); }
   if (!s.google) return location.replace('index.html#' + (confirm ? 'security' : 'login')); // 後端還未設定 Google 登入

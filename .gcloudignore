@@ -1,0 +1,20 @@
+# 上載到 Cloud Build 只送出網頁公開檔案與後端程式
+.git/
+.gitignore
+.gcloudignore
+raw/
+tools/
+README.md
+.DS_Store
+__pycache__/
+*.pyc
+server/node_modules/
+server/test/
+server/.dev/
+server/*.md
+server/setup.py
+server/dev.mjs
+server/Dockerfile
+server/.dockerignore
+server/.gcloudignore
+server/.gitignore

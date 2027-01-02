@@ -1,0 +1,20 @@
+# 只放統一部署（網頁＋後端）實際需要的檔案
+*
+!Dockerfile
+!index.html
+!signin.html
+!guide.html
+!manifest.webmanifest
+!NOTICE.md
+!css
+!data
+!dict
+!img
+!js
+!licenses
+!server
+server/*
+!server/package.json
+!server/package-lock.json
+!server/main.mjs
+!server/lib

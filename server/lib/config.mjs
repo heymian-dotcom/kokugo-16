@@ -15,6 +15,14 @@ export function loadConfig(env = process.env) {
   if (u.origin !== origin) throw new Error('ORIGIN must be scheme://host only');
   if (u.hostname !== rpId && !u.hostname.endsWith('.' + rpId)) throw new Error('RP_ID does not match ORIGIN');
   if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('ORIGIN must be https');
+  const origins = new Set([origin]), webHosts = new Set([u.host.toLowerCase()]);
+  for (const raw of (env.EXTRA_ORIGINS || '').split(/[\s,]+/).map(s => s.trim().replace(/\/+$/, '')).filter(Boolean)) {
+    const eu = new URL(raw);
+    if (eu.origin !== raw) throw new Error('EXTRA_ORIGINS entries must be scheme://host only');
+    if (eu.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(eu.hostname)) throw new Error('EXTRA_ORIGINS must be https');
+    origins.add(raw); webHosts.add(eu.host.toLowerCase());
+  }
+  const webDir = (env.WEB_DIR || '').trim() ? resolve(env.WEB_DIR.trim()) : '';
   const base = (env.OPENAI_BASE || OPENAI).replace(/\/+$/, '');
   // 正式環境不准改上游網址，否則一個設錯的變數就會把金鑰送給別人
   if (base !== OPENAI && !dir) throw new Error('OPENAI_BASE is only allowed with STORE=file:');
@@ -23,7 +31,7 @@ export function loadConfig(env = process.env) {
   if (hash && !/^[0-9a-f]{64}$/.test(hash)) throw new Error('SETUP_HASH must be a SHA-256 in hex');
   const certs = env.GOOGLE_CERTS || CERTS; if (certs !== CERTS && !dir) throw new Error('GOOGLE_CERTS is only allowed with STORE=file:');
   return {
-    key: (env.OPENAI_API_KEY || '').trim(), secret, origin, rpId, dir,
+    key: (env.OPENAI_API_KEY || '').trim(), secret, origin, origins, webHosts, webDir, rpId, dir,
     firestore: env.FIRESTORE_DB || '(default)', bucket: (env.BUCKET || '').trim(), openai: base,
     claudeKey: (env.ANTHROPIC_API_KEY || '').trim(), anthropic: base2, // 可以沒有；沒有就只用 OpenAI
     google: google(env), certs,

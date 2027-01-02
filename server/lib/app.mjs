@@ -11,6 +11,7 @@ import { mediaRoutes } from './media.mjs';
 import { createUpstream } from './openai.mjs';
 import { createRespond } from './respond.mjs';
 import { createSpeak } from './speak.mjs';
+import { createStatic } from './static.mjs';
 
 const MIN = 60000;
 /** 全部依賴由外面傳入，測試可以換掉時鐘、資料庫和日誌 */
@@ -19,6 +20,9 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
   const say = o => log({ t: new Date(now()).toISOString(), ...o });
   const live = createLive({ up, budget, store, now, log: say }), files = mediaRoutes(media), data = dataRoutes(store);
   const speak = createSpeak({ up, budget, media, store, now, log: say }), image = createImages({ up, budget, media, now });
+  const web = cfg.webDir ? createStatic(cfg.webDir, cfg.version) : null;
+  const origins = cfg.origins ?? new Set([cfg.origin]);
+  const webHosts = cfg.webHosts ?? new Set([new URL(cfg.origin).host.toLowerCase()]);
   const hit = limiter(now), busy = new Set(); let models = { until: 0, ids: null };
   const usage = () => budget.view();
   const lobby = []; // 未登入而內容未收齊的請求
@@ -69,14 +73,22 @@ export function createApp(cfg, { store, media, now = Date.now, log = o => consol
     const at = Date.now(), url = URL.parse(req.url, 'http://x'), abort = new AbortController(), note = {}; let name = '(unknown)';
     res.on('close', () => { if (!res.writableFinished) abort.abort(); });
     res.on('error', () => {});
-    res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Vary', 'Origin');
     const job = { abort, req }; busy.add(job);
     try {
+      if (url && web && !url.pathname.startsWith('/v1/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        name = await web(req, res, url.pathname);
+        return;
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('Vary', 'Origin');
       if (!url) fail('bad_request', 'malformed path');
       const origin = req.headers.origin;
-      if (origin === cfg.origin) res.setHeader('Access-Control-Allow-Origin', cfg.origin);
+      const host = String(req.headers.host || '').trim().toLowerCase();
+      const sfs = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+      // 同源部署時，瀏覽器的同源 GET 不會送 Origin，只放行核對過 Host 且非跨站（Sec-Fetch-Site 為空或 same-origin）的 GET/HEAD
+      const sameOriginGet = !!web && origin === undefined && (req.method === 'GET' || req.method === 'HEAD') && webHosts.has(host) && (!sfs || sfs === 'same-origin');
+      if (origin !== undefined && origins.has(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
       // 瀏覽器跨網域一定會送 Origin。沒有 Origin 的只准查狀態，給部署程式檢查用
-      else if (origin !== undefined || url.pathname !== '/v1/status') fail('forbidden', 'this origin is not allowed');
+      else if (!sameOriginGet && (origin !== undefined || url.pathname !== '/v1/status')) fail('forbidden', 'this origin is not allowed');
       const r = find(req.method, url.pathname); name = r.name;
       if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type'); res.setHeader('Access-Control-Max-Age', '7200'); res.writeHead(204); res.end(); return; }
       if (!r.h) fail('not_found', r.known ? 'method not supported here' : 'no such endpoint');
